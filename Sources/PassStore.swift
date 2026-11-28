@@ -1,9 +1,9 @@
 import Foundation
 
-/// '예'를 선택한 앱에 일정 시간 통행권(pass)을 준다.
-/// 단축어 자동화는 YouTube가 열릴 때마다 실행되므로, 통행권이 없으면
-/// MindGate → YouTube → 다시 MindGate ... 무한 루프가 생긴다. 이를 막는 장치.
-/// UserDefaults는 스레드 안전하므로 App Intent(백그라운드)에서도 바로 호출 가능.
+/// Grants a temporary pass to an app after the user taps "Yes".
+/// The Shortcuts automation runs every time YouTube opens, so without a pass we'd loop:
+/// MindGate → YouTube → MindGate → ...
+/// UserDefaults is thread-safe, so App Intents (background) can call this directly.
 enum PassStore {
     private static func key(_ app: TargetApp) -> String { "pass.\(app.rawValue)" }
 

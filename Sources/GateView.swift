@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 기록 화면. 뒤로 가기·닫기·다른 탭이 없고,
-/// 화면 하단의 '정말 앱을 여실건가요?' 카드의 [예]/[아니요]만이 출구다.
-/// 두 버튼은 1분 경과 + 50자(공백 제외) 이상일 때만 활성화된다.
+/// Journaling screen. No back/close button or other tabs —
+/// the only way out is the "Do you really want to open the app?" card at the bottom.
+/// "No" is always enabled; "Yes" is enabled only after 1 min + 50 chars (excluding whitespace).
 struct GateView: View {
     @EnvironmentObject private var store: GateStore
     @Environment(\.scenePhase) private var scenePhase
@@ -15,9 +15,9 @@ struct GateView: View {
 
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(app.displayName)을(를) 열려고 했어요")
+                Text("You were about to open \(app.displayName)")
                     .font(.subheadline).foregroundStyle(.secondary)
-                Text("지금 어떤 기분이고,\n어떤 상황인가요?")
+                Text("How are you feeling,\nand what's going on right now?")
                     .font(.title2.bold())
             }
 
@@ -27,7 +27,7 @@ struct GateView: View {
                     .scrollContentBackground(.hidden)
                     .padding(8)
                 if store.draft.isEmpty {
-                    Text("예) 과제가 막혀서 답답하다. 머리를 식히고 싶어서 습관처럼 눌렀다…")
+                    Text("e.g. Stuck on my assignment and frustrated. Wanted a break, so I tapped it out of habit…")
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 13).padding(.vertical, 16)
                         .allowsHitTesting(false)
@@ -38,15 +38,15 @@ struct GateView: View {
 
             ConditionRow(
                 done: store.timeSatisfied,
-                label: store.timeSatisfied ? "1분 경과" : "남은 시간 \(store.remainingSeconds)초",
+                label: store.timeSatisfied ? "1 minute passed" : "\(store.remainingSeconds)s left",
                 progress: Double(store.elapsed) / Double(Rules.requiredSeconds))
 
             ConditionRow(
                 done: store.textSatisfied,
-                label: "\(store.charCount) / \(Rules.requiredChars)자 (공백 제외)",
+                label: "\(store.charCount) / \(Rules.requiredChars) characters (excluding spaces)",
                 progress: Double(store.charCount) / Double(Rules.requiredChars))
 
-            DecisionCard(enabled: store.canDecide,
+            DecisionCard(yesEnabled: store.canOpen,
                          onYes: { editorFocused = false; store.confirmOpen() },
                          onNo:  { editorFocused = false; store.decline() })
         }
@@ -58,7 +58,7 @@ struct GateView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active { store.becameActive() }
         }
-        // foreground(active)일 때만 시간이 흐름
+        // time only runs while in the foreground (active)
         .onReceive(ticker) { _ in
             if scenePhase == .active { store.tick() }
         }
@@ -66,37 +66,36 @@ struct GateView: View {
     }
 }
 
-/// 메모 화면 안에 항상 떠 있는 '정말 앱을 여실건가요?' 카드
+/// "Do you really want to open the app?" card, always visible on the journal screen
 private struct DecisionCard: View {
-    let enabled: Bool
+    let yesEnabled: Bool
     let onYes: () -> Void
     let onNo: () -> Void
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("정말 앱을 여실건가요?")
+            Text("Do you really want to open the app?")
                 .font(.headline)
-            if !enabled {
-                Text("1분 이상, 50자 이상 쓰면 선택할 수 있어요")
+            if !yesEnabled {
+                Text("\"Yes\" unlocks after 1 minute and 50 characters")
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
                 Button(action: onNo) {
-                    Text("아니요").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("No").frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.bordered)
 
                 Button(action: onYes) {
-                    Text("예").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("Yes").frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(!yesEnabled)
             }
-            .disabled(!enabled)
         }
         .padding()
         .background(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary))
-        .opacity(enabled ? 1 : 0.6)
-        .animation(.default, value: enabled)
+        .animation(.default, value: yesEnabled)
     }
 }
 
@@ -115,27 +114,5 @@ private struct ConditionRow: View {
                     .tint(done ? .green : .accentColor)
             }
         }
-    }
-}
-
-/// '아니요'를 선택했을 때
-struct ResistedView: View {
-    @EnvironmentObject private var store: GateStore
-    let app: TargetApp
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "leaf.fill").font(.system(size: 64)).foregroundStyle(.green)
-            Text("잘 참았어요").font(.largeTitle.bold())
-            Text("\(app.displayName) 대신 지금 할 일로 돌아가 볼까요?")
-                .foregroundStyle(.secondary)
-            Text("메모 앱 '앱 열기 전 메모' 폴더에 저장했어요.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Spacer()
-            Button("확인") { store.finishResisted() }
-                .buttonStyle(.borderedProminent)
-        }
-        .padding()
     }
 }

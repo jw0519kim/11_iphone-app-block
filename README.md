@@ -1,8 +1,9 @@
 # MindGate — 앱을 열기 전에 내 마음부터 적기
 
 YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
-메모 화면 하단의 `정말 앱을 여실건가요?` [예/아니요] 버튼은 **1분 경과 + 50자(공백 제외) 이상**일 때만 활성화됩니다.
-`예`를 눌러야만 원래 앱이 열리고, 쓴 기록은 **메모(Notes) 앱의 `앱 열기 전 메모` 폴더**에
+앱 화면은 모두 영어입니다. 메모 화면 하단의 `Do you really want to open the app?` 카드에서
+**[No]는 항상 누를 수 있고**, **[Yes]는 1분 경과 + 50자(공백 제외) 이상**일 때만 활성화됩니다.
+`Yes`를 눌러야만 원래 앱이 열리고, 쓴 기록은 **메모(Notes) 앱의 `Before Opening Apps` 폴더**에
 `2026-11-28 14:05 YouTube` 같은 제목으로 저장됩니다.
 
 ---
@@ -21,7 +22,7 @@ YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
 3. **강제 종료해도 복원** — 앱 스위처에서 밀어서 꺼도 세션이 저장돼 있어 다시 기록 화면으로 시작합니다.
 4. **화면에 출구가 없음** — 기록 화면에는 뒤로가기/닫기/다른 탭이 없고, 공백으로 50자를 채우는 꼼수도 막혀 있습니다.
 
-`예`를 누르면 해당 앱에 **10분 통과권**이 생깁니다(`Rules.passMinutes`).
+`Yes`를 누르면 해당 앱에 **10분 통과권**이 생깁니다(`Rules.passMinutes`).
 이게 없으면 "YouTube 열림 → 자동화 → MindGate → YouTube 열림 → …" 무한 루프가 생기기 때문입니다.
 
 ## 2. 흐름
@@ -30,16 +31,16 @@ YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
 [YouTube 아이콘 탭]
       │  (단축어 자동화: 앱이 열릴 때)
       ▼
-MindGate: 통과 상태 확인 ──참──▶ 아무것도 안 함 → YouTube 그대로 사용
+MindGate: Check Pass ──참──▶ 아무것도 안 함 → YouTube 그대로 사용
       │ 거짓
       ▼
-MindGate: 기록 화면 열기 → 1분 타이머 + 50자 작성
+MindGate: Open Journal → 1분 타이머 + 50자 작성
       │ (세션 중 YouTube/쇼츠 소리 차단)
-      │ 두 조건 충족 → 화면 안 [예]/[아니요] 버튼 활성화
+      │ [No]는 언제나 가능 / 두 조건 충족 시 [Yes] 활성화
       ▼
  "정말 앱을 여실건가요?"
-   ├─ 예   → 10분 통과권 → 단축어로 메모 앱 저장 → youtube:// 로 이동
-   └─ 아니요 → 단축어로 메모 앱 저장 → MindGate "잘 참았어요" 화면
+   ├─ Yes → 10분 통과권 → 단축어로 메모 앱 저장 → youtube:// 로 이동
+   └─ No  → (쓴 내용이 있으면) 단축어로 메모 앱 저장 → MindGate 홈 화면
 ```
 
 ## 3. 파일 구성
@@ -47,12 +48,12 @@ MindGate: 기록 화면 열기 → 1분 타이머 + 50자 작성
 | 파일 | 역할 |
 |---|---|
 | `Sources/MindGateApp.swift` | 앱 진입점, 화면 전환, `mindgate://gate?app=youtube` URL 처리 |
-| `Sources/GateStore.swift` | 세션 상태, foreground 전용 타이머, 조건 판정, 예/아니요 처리, 강제종료 복원 |
-| `Sources/GateView.swift` | 기록 화면 + 화면 안 예/아니요 카드, '잘 참았어요' 화면 |
-| `Sources/GateIntents.swift` | 단축어에 노출되는 `통과 상태 확인` / `기록 화면 열기` |
+| `Sources/GateStore.swift` | 세션 상태, foreground 전용 타이머, 조건 판정, Yes/No 처리, 강제종료 복원 |
+| `Sources/GateView.swift` | 기록 화면 + 화면 안 Yes/No 카드 |
+| `Sources/GateIntents.swift` | 단축어에 노출되는 `Check Pass` / `Open Journal` |
 | `Sources/AudioGuard.swift` | 세션 중 YouTube·쇼츠·릴스 소리 차단 |
 | `Sources/NotesExporter.swift` | 단축어를 통해 메모 앱 폴더에 저장 (제목: 날짜 시간 앱이름) |
-| `Sources/PassStore.swift` | '예' 이후 10분 통과권 (루프 방지) |
+| `Sources/PassStore.swift` | 'Yes' 이후 10분 통과권 (루프 방지) |
 | `Sources/JournalStore.swift` | 앱 내부 백업 기록(JSON, 파일 보호) |
 | `Sources/HomeView.swift` | 지난 기록, 참은 횟수, 단축어 이름·게임 URL 스킴 설정 |
 | `Sources/TargetApp.swift` | 대상 앱 목록·URL 스킴, 규칙 상수(60초/50자/10분) |
@@ -110,10 +111,10 @@ open MindGate.xcodeproj
 
 iOS는 다른 앱이 메모 앱에 직접 쓰는 API를 주지 않으므로, 메모 앱 저장은 단축어가 대신합니다.
 
-1. **메모** 앱에서 폴더 **`앱 열기 전 메모`** 를 만듭니다.
-2. **단축어** 앱 → **단축어** 탭 → **+** → 이름을 정확히 **`MindGate 메모 저장`** 으로 지정
+1. **메모** 앱에서 폴더 **`Before Opening Apps`** 를 만듭니다.
+2. **단축어** 앱 → **단축어** 탭 → **+** → 이름을 정확히 **`MindGate Save Note`** 으로 지정
 3. 단축어 세부사항(ⓘ)에서 *입력 받기*를 켜고 유형을 **텍스트**로 둡니다.
-4. 액션 **`메모 생성`** 추가 → 본문: **단축어 입력**, 폴더: **앱 열기 전 메모**
+4. 액션 **`메모 생성`** 추가 → 본문: **단축어 입력**, 폴더: **Before Opening Apps**
 5. 저장. (MindGate가 본문 첫 줄에 `2026-11-28 14:05 YouTube`를 넣으므로 메모 앱이 그 줄을 제목으로 씁니다.)
 
 > 폴더 이름을 바꾸려면 메모 앱에서 새 폴더를 만들고 이 단축어의 [메모 생성] 폴더만 바꾸면 됩니다.
@@ -125,14 +126,14 @@ iOS는 다른 앱이 메모 앱에 직접 쓰는 API를 주지 않으므로, 메
 1. **단축어** 앱 → 하단 **자동화** → **+** (새로운 자동화)
 2. **앱** 선택 → *앱 선택*에서 **YouTube** 체크 → **열려 있음** 선택 → **즉시 실행** 선택 → 다음
 3. **새로운 빈 자동화** → 아래 액션 추가:
-   1. `통과 상태 확인` (MindGate) → 앱: **YouTube**
-   2. `만약(If)` → 입력: *통과 상태 확인* 결과, 조건: **거짓(false)**
-   3. If 블록 안에: `기록 화면 열기` (MindGate) → 앱: **YouTube**
+   1. `Check Pass` (MindGate) → 앱: **YouTube**
+   2. `만약(If)` → 입력: *Check Pass* 결과, 조건: **거짓(false)**
+   3. If 블록 안에: `Open Journal` (MindGate) → 앱: **YouTube**
 4. 저장. **"실행 시 알림"은 꺼두세요.**
 5. Instagram, 게임도 같은 방식으로 각각 만듭니다 (앱 파라미터만 Instagram/게임으로).
 
-> 게임은 URL 스킴이 앱마다 달라서, MindGate 홈의 *게임 URL 스킴*에 입력하면 '예' 후 자동으로 열립니다.
-> 모르면 비워두세요. '예'를 누른 뒤 홈에서 게임 아이콘을 다시 누르면 10분간은 통과됩니다.
+> 게임은 URL 스킴이 앱마다 달라서, MindGate 홈의 *Game URL scheme*에 입력하면 'Yes' 후 자동으로 열립니다.
+> 모르면 비워두세요. 'Yes'를 누른 뒤 홈에서 게임 아이콘을 다시 누르면 10분간은 통과됩니다.
 > 게임이 여러 개면 2번 단계에서 여러 앱을 체크해도 됩니다.
 
 ## 6. YouTube/쇼츠 소리 차단
@@ -154,7 +155,7 @@ iOS는 이때 YouTube·Instagram의 오디오를 **중단(interruption)** 시키
 
 - **자동화를 직접 끄거나 삭제하면** 우회됩니다. 이건 iOS가 사용자에게 보장하는 권한이라 막을 수 없습니다. 더 강하게 하려면:
   - **스크린 타임 → 콘텐츠 및 개인정보 보호 제한 → 암호**를 다른 사람이 설정해 두고 단축어 앱 사용을 제한하는 식으로 스스로 묶어둘 수 있습니다.
-  - **고급 버전:** Apple의 Screen Time API(`FamilyControls` + `ManagedSettings` + `DeviceActivity`)로 대상 앱 자체를 *차단 방패(Shield)*로 막고, '예'를 눌렀을 때만 10분간 방패를 해제하는 방식. 우회가 훨씬 어렵지만 **Family Controls 권한(Apple 승인 필요)**, 유료 개발자 계정, 앱 확장 3개가 필요합니다. 원하면 이 버전도 작성할 수 있습니다.
+  - **고급 버전:** Apple의 Screen Time API(`FamilyControls` + `ManagedSettings` + `DeviceActivity`)로 대상 앱 자체를 *차단 방패(Shield)*로 막고, 'Yes'를 눌렀을 때만 10분간 방패를 해제하는 방식. 우회가 훨씬 어렵지만 **Family Controls 권한(Apple 승인 필요)**, 유료 개발자 계정, 앱 확장 3개가 필요합니다. 원하면 이 버전도 작성할 수 있습니다.
 - 1분 동안 **물리적으로** 앱 전환을 막고 싶다면, 설정 → 손쉬운 사용 → **사용법 유도**를 켜두고 기록할 때 측면 버튼 3번 클릭으로 직접 잠글 수 있습니다(일반 앱이 자동으로 켜는 건 불가).
 
 ## 8. 수정하기 쉬운 값 (`TargetApp.swift`의 `Rules`)
@@ -162,5 +163,5 @@ iOS는 이때 YouTube·Instagram의 오디오를 **중단(interruption)** 시키
 ```swift
 static let requiredSeconds = 60       // 최소 기록 시간
 static let requiredChars = 50         // 최소 글자 수(공백 제외)
-static let passMinutes = 10           // '예' 이후 통과 시간
+static let passMinutes = 10           // 'Yes' 이후 통과 시간
 ```

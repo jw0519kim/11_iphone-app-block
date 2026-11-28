@@ -2,8 +2,8 @@ import Foundation
 
 struct JournalEntry: Codable, Identifiable {
     enum Decision: String, Codable {
-        case opened    // '예' → 앱을 열었음
-        case resisted  // '아니요' → 참았음
+        case opened    // "Yes" → opened the app
+        case resisted  // "No" → did not open
     }
 
     var id = UUID()
@@ -14,7 +14,7 @@ struct JournalEntry: Codable, Identifiable {
     var decision: Decision
 }
 
-/// 기록을 Documents/journal.json 에 저장
+/// In-app backup of entries, stored at Documents/journal.json
 @MainActor
 final class JournalStore: ObservableObject {
     static let shared = JournalStore()

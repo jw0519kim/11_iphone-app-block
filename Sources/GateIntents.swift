@@ -1,21 +1,21 @@
 import AppIntents
 
-// 단축어(Shortcuts) 앱에 노출되는 두 가지 동작.
-// 자동화 구성:  [앱 열릴 때: YouTube]
-//   1) MindGate: 통과 상태 확인 (앱 = YouTube)
-//   2) 만약 (결과) 가 '거짓'이면 → MindGate: 기록 화면 열기 (앱 = YouTube)
-// 통과권이 있으면 아무것도 하지 않으므로, '예' 선택 후 YouTube가 열릴 때 루프가 생기지 않는다.
+// Two actions exposed to the Shortcuts app.
+// Automation setup:  [When YouTube is opened]
+//   1) MindGate: Check Pass (App = YouTube)
+//   2) If (result) is false → MindGate: Open Journal (App = YouTube)
+// With a valid pass nothing happens, so opening YouTube after "Yes" doesn't loop.
 
-/// 1) 통과권 확인 — 앱을 열지 않고 백그라운드에서 Bool만 반환
+/// 1) Check pass — runs in the background and only returns a Bool
 struct CheckPassIntent: AppIntent {
-    static let title: LocalizedStringResource = "통과 상태 확인"
-    static let description = IntentDescription("이 앱에 대해 '예'를 선택한 뒤 통과 시간이 남아 있으면 참(true)을 반환합니다.")
+    static let title: LocalizedStringResource = "Check Pass"
+    static let description = IntentDescription("Returns true if you tapped \"Yes\" for this app and the pass time hasn't run out.")
 
-    @Parameter(title: "앱")
+    @Parameter(title: "App")
     var app: TargetApp
 
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$app) 통과 상태 확인")
+        Summary("Check pass for \(\.$app)")
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
@@ -23,17 +23,17 @@ struct CheckPassIntent: AppIntent {
     }
 }
 
-/// 2) 기록 화면 열기 — MindGate를 앞으로 띄우고 세션 시작
+/// 2) Open journal — brings MindGate to the front and starts a session
 struct OpenGateIntent: AppIntent {
-    static let title: LocalizedStringResource = "기록 화면 열기"
-    static let description = IntentDescription("MindGate를 열고 지금의 감정·상황을 기록하게 합니다.")
+    static let title: LocalizedStringResource = "Open Journal"
+    static let description = IntentDescription("Opens MindGate so you can write down how you feel and what's going on right now.")
     static let openAppWhenRun: Bool = true
 
-    @Parameter(title: "앱")
+    @Parameter(title: "App")
     var app: TargetApp
 
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$app) 기록 화면 열기")
+        Summary("Open journal for \(\.$app)")
     }
 
     @MainActor
@@ -43,18 +43,18 @@ struct OpenGateIntent: AppIntent {
     }
 }
 
-/// 단축어 앱 검색에 바로 뜨도록 등록
+/// Register so the actions show up in Shortcuts search
 struct MindGateShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: CheckPassIntent(),
-            phrases: ["\(.applicationName) 통과 상태 확인"],
-            shortTitle: "통과 상태 확인",
+            phrases: ["\(.applicationName) check pass"],
+            shortTitle: "Check Pass",
             systemImageName: "checkmark.shield")
         AppShortcut(
             intent: OpenGateIntent(),
-            phrases: ["\(.applicationName) 기록 화면 열기"],
-            shortTitle: "기록 화면 열기",
+            phrases: ["\(.applicationName) open journal"],
+            shortTitle: "Open Journal",
             systemImageName: "square.and.pencil")
     }
 }

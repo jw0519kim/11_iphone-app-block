@@ -1,7 +1,7 @@
 import AppIntents
 import Foundation
 
-/// 가로챌 대상 앱. Shortcuts(단축어) 자동화에서 파라미터로 선택할 수 있도록 AppEnum으로 선언.
+/// Apps to intercept. Declared as AppEnum so it can be picked as a parameter in Shortcuts automations.
 enum TargetApp: String, AppEnum, CaseIterable, Codable, Identifiable {
     case youtube
     case instagram
@@ -9,23 +9,23 @@ enum TargetApp: String, AppEnum, CaseIterable, Codable, Identifiable {
 
     var id: String { rawValue }
 
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "대상 앱"
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Target App"
     static let caseDisplayRepresentations: [TargetApp: DisplayRepresentation] = [
         .youtube: "YouTube",
         .instagram: "Instagram",
-        .game: "게임",
+        .game: "Game",
     ]
 
     var displayName: String {
         switch self {
         case .youtube: return "YouTube"
         case .instagram: return "Instagram"
-        case .game: return "게임"
+        case .game: return "Game"
         }
     }
 
-    /// '예'를 눌렀을 때 실제 앱을 여는 URL 스킴.
-    /// 게임은 앱마다 스킴이 달라 설정 화면에서 사용자가 입력한다(없으면 nil).
+    /// URL scheme used to launch the real app after tapping "Yes".
+    /// Game schemes differ per game, so the user enters one in Settings (nil if empty).
     var launchURL: URL? {
         switch self {
         case .youtube: return URL(string: "youtube://")
@@ -39,11 +39,11 @@ enum TargetApp: String, AppEnum, CaseIterable, Codable, Identifiable {
     }
 }
 
-/// 규칙 상수
+/// Rules
 enum Rules {
-    static let requiredSeconds = 60      // 최소 1분
-    static let requiredChars = 50        // 최소 50자 (공백·줄바꿈 제외)
-    static let passMinutes = 10          // '예' 선택 후 재차 가로채지 않는 시간
+    static let requiredSeconds = 60      // minimum 1 minute
+    static let requiredChars = 50        // minimum 50 characters (excluding whitespace)
+    static let passMinutes = 10          // after "Yes", don't intercept this app again for this long
 }
 
 enum Settings {
@@ -51,7 +51,7 @@ enum Settings {
     static let shortcutNameKey = "settings.shortcutName"
 }
 
-/// 공백/줄바꿈을 뺀 글자 수 (스페이스로 50자를 채우는 꼼수 방지)
+/// Character count excluding spaces/newlines (prevents padding with spaces)
 func meaningfulCharCount(_ text: String) -> Int {
     text.filter { !$0.isWhitespace }.count
 }

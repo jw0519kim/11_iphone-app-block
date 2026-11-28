@@ -1,18 +1,17 @@
 import Foundation
 import UIKit
 
-/// 진행 중인 '기록 세션' 상태.
-/// - 타이머는 앱이 화면 앞(foreground)에 있을 때만 흐른다 → 홈으로 나가서 1분을 때우는 꼼수 불가.
-/// - 작성 중인 글/경과 시간은 저장되어, 나갔다가 다시 YouTube를 눌러 돌아와도 이어서 진행.
-/// - 세션 중에는 AudioGuard로 YouTube/쇼츠 소리를 끊는다.
+/// State of the current journaling session.
+/// - The timer only runs while the app is in the foreground → you can't wait out the minute on the home screen.
+/// - Draft text and elapsed time are persisted, so leaving and tapping YouTube again resumes the session.
+/// - AudioGuard silences YouTube/Shorts while the session is active.
 @MainActor
 final class GateStore: ObservableObject {
     static let shared = GateStore()
 
     enum Phase: Equatable {
-        case idle                 // 세션 없음 (홈 화면)
-        case writing              // 기록 중
-        case resisted(TargetApp)  // '아니요' 선택 후 격려 화면
+        case idle      // no session (home screen)
+        case writing   // journaling
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -34,92 +33,92 @@ final class GateStore: ObservableObject {
 
     private init() { restore() }
 
-    // MARK: - 조건
+    // MARK: - Conditions
 
     var charCount: Int { meaningfulCharCount(draft) }
     var timeSatisfied: Bool { elapsed >= Rules.requiredSeconds }
     var textSatisfied: Bool { charCount >= Rules.requiredChars }
-    /// 이 값이 true일 때만 '예/아니요' 버튼이 활성화됨
-    var canDecide: Bool { timeSatisfied && textSatisfied }
+    /// "Yes" is enabled only when this is true. "No" is always enabled.
+    var canOpen: Bool { timeSatisfied && textSatisfied }
     var remainingSeconds: Int { max(0, Rules.requiredSeconds - elapsed) }
 
-    // MARK: - 세션 흐름
+    // MARK: - Session flow
 
-    /// 단축어 자동화(OpenGateIntent) 또는 URL(mindgate://gate?app=youtube)로 진입
+    /// Entered from the Shortcuts automation (OpenGateIntent) or URL (mindgate://gate?app=youtube)
     func begin(_ app: TargetApp) {
-        if target == nil { elapsed = 0 }   // 쓰다 만 세션이 있으면 이어감
+        if target == nil { elapsed = 0 }   // resume an unfinished session if there is one
         target = app
         phase = .writing
         defaults.set(app.rawValue, forKey: K.target)
         AudioGuard.silenceOthers()
     }
 
-    /// 화면이 다시 앞으로 올 때마다 호출 → 그 사이 다시 재생된 소리도 끊음
+    /// Called whenever the screen comes back to the front → silences anything that started playing again
     func becameActive() {
         if phase == .writing { AudioGuard.silenceOthers() }
     }
 
-    /// 1초마다 호출 (foreground일 때만)
+    /// Called every second (foreground only)
     func tick() {
         guard phase == .writing, elapsed < Rules.requiredSeconds else { return }
         elapsed += 1
         defaults.set(elapsed, forKey: K.elapsed)
     }
 
-    /// '예' → 통행권 발급 → 메모 앱에 저장(단축어) → 대상 앱 열기
+    /// "Yes" → grant pass → save to Notes (via shortcut) → open the target app
     func confirmOpen() {
-        guard canDecide, let app = target else { return }
+        guard canOpen, let app = target else { return }
         let entry = finish(app, .opened)
         PassStore.grant(app)
-        phase = .idle
 
         guard let appURL = app.launchURL else {
-            // 게임 스킴 미설정: 메모만 저장하고 MindGate로 복귀, 안내 표시
-            infoMessage = "메모를 저장했어요. 홈 화면에서 \(app.displayName) 아이콘을 다시 눌러주세요. (\(Rules.passMinutes)분간 통과)"
+            // No game URL scheme set: save the note, return to MindGate, show a hint
+            infoMessage = "Note saved. Tap the \(app.displayName) icon on your Home Screen again. (Pass valid for \(Rules.passMinutes) min)"
             NotesExporter.save(entry, thenOpen: URL(string: "mindgate://")!) { [weak self] in
-                self?.infoMessage = "메모 앱 저장에 실패했어요. 단축어 '\(NotesExporter.shortcutName)'이 있는지 확인해 주세요."
+                self?.infoMessage = "Couldn't save to Notes. Make sure the shortcut \"\(NotesExporter.shortcutName)\" exists."
             }
             return
         }
         NotesExporter.save(entry, thenOpen: appURL) {
-            // 단축어 실행 실패 → 기록은 MindGate 안에만 남기고 앱은 바로 연다
+            // Shortcut failed to launch → entry stays in MindGate only; open the app directly
             UIApplication.shared.open(appURL)
         }
     }
 
-    /// '아니요' → 메모 앱에 저장(단축어) → MindGate의 '잘 참았어요' 화면으로 복귀
+    /// "No" → always available, even before 1 min / 50 chars.
+    /// If something was written, save it to Notes (via shortcut); then return to MindGate's home.
     func decline() {
-        guard canDecide, let app = target else { return }
+        guard let app = target else { return }
+        let hasText = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let entry = finish(app, .resisted)
-        phase = .resisted(app)
+        guard hasText else { return }
         NotesExporter.save(entry, thenOpen: URL(string: "mindgate://")!) { [weak self] in
-            self?.infoMessage = "메모 앱 저장에 실패했어요. 단축어 '\(NotesExporter.shortcutName)'이 있는지 확인해 주세요. (MindGate 안에는 저장됨)"
+            self?.infoMessage = "Couldn't save to Notes. Make sure the shortcut \"\(NotesExporter.shortcutName)\" exists. (Saved inside MindGate)"
         }
     }
-
-    func finishResisted() { phase = .idle }
 
     func handleCallback(_ url: URL) {
         switch url.host {
         case "notes-error":
-            infoMessage = "메모 앱 저장 중 단축어 오류가 났어요. (MindGate 안에는 저장됨)"
+            infoMessage = "The shortcut failed while saving to Notes. (Saved inside MindGate)"
         case "notes-cancel":
-            infoMessage = "메모 앱 저장이 취소됐어요. (MindGate 안에는 저장됨)"
+            infoMessage = "Saving to Notes was cancelled. (Saved inside MindGate)"
         default: break
         }
     }
 
-    // MARK: - 내부
+    // MARK: - Internal
 
-    /// 앱 내부 기록에도 백업 저장 후 세션 정리
+    /// Back up the entry in-app, end the session, release audio
     private func finish(_ app: TargetApp, _ decision: JournalEntry.Decision) -> JournalEntry {
         let entry = JournalEntry(
             date: Date(), app: app,
             text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
             secondsSpent: elapsed, decision: decision)
-        JournalStore.shared.add(entry)
+        if !entry.text.isEmpty { JournalStore.shared.add(entry) }
         clearSession()
-        AudioGuard.release()   // notifyOthers 없이 해제 → YouTube가 저절로 재생되지 않음
+        phase = .idle
+        AudioGuard.release()   // released without notifyOthers → YouTube won't auto-resume
         return entry
     }
 
@@ -132,7 +131,7 @@ final class GateStore: ObservableObject {
         defaults.removeObject(forKey: K.elapsed)
     }
 
-    /// 앱이 강제 종료됐다가 다시 켜져도 세션 복원 → 앱 스위처에서 밀어 꺼도 소용없음
+    /// Restore the session even after a force-quit → swiping the app away doesn't help
     private func restore() {
         guard let raw = defaults.string(forKey: K.target),
               let app = TargetApp(rawValue: raw) else { return }
