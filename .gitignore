@@ -1,0 +1,11 @@
+# XcodeGen이 생성하는 파일
+MindGate.xcodeproj/
+Info.plist
+
+# 빌드 산출물
+build/
+Payload/
+*.ipa
+xcodebuild.log
+.DS_Store
+xcuserdata/

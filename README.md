@@ -1,0 +1,166 @@
+# MindGate — 앱을 열기 전에 내 마음부터 적기
+
+YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
+메모 화면 하단의 `정말 앱을 여실건가요?` [예/아니요] 버튼은 **1분 경과 + 50자(공백 제외) 이상**일 때만 활성화됩니다.
+`예`를 눌러야만 원래 앱이 열리고, 쓴 기록은 **메모(Notes) 앱의 `앱 열기 전 메모` 폴더**에
+`2026-11-28 14:05 YouTube` 같은 제목으로 저장됩니다.
+
+---
+
+## 1. iOS에서 가능한 것과 불가능한 것
+
+| 원하는 동작 | iOS에서 | 이 앱의 해법 |
+|---|---|---|
+| 다른 앱 아이콘 탭을 가로채기 | 일반 앱 API로는 불가 | **단축어(Shortcuts) 개인용 자동화 "앱 → 열릴 때"** 트리거 사용 |
+| 1분 동안 홈 스와이프·앱 전환 자체를 막기 | 불가 (홈 제스처는 OS가 처리. 사용 가능한 건 '사용법 유도(Guided Access)'뿐이며 사용자가 직접 켜야 함) | **빠져나가도 소용없게** 설계 (아래) |
+
+"무슨 짓을 해도 안 꺼지게"는 다음 4가지로 실질적으로 구현합니다.
+
+1. **나가면 시간이 멈춤** — 타이머는 MindGate가 화면 앞에 있을 때만 흐릅니다. 홈에서 1분 기다려도 소용없음.
+2. **다시 YouTube를 눌러도 또 MindGate** — 통과권이 없으면 자동화가 매번 다시 MindGate를 엽니다. 쓰던 글·경과 시간은 그대로 이어집니다.
+3. **강제 종료해도 복원** — 앱 스위처에서 밀어서 꺼도 세션이 저장돼 있어 다시 기록 화면으로 시작합니다.
+4. **화면에 출구가 없음** — 기록 화면에는 뒤로가기/닫기/다른 탭이 없고, 공백으로 50자를 채우는 꼼수도 막혀 있습니다.
+
+`예`를 누르면 해당 앱에 **10분 통과권**이 생깁니다(`Rules.passMinutes`).
+이게 없으면 "YouTube 열림 → 자동화 → MindGate → YouTube 열림 → …" 무한 루프가 생기기 때문입니다.
+
+## 2. 흐름
+
+```
+[YouTube 아이콘 탭]
+      │  (단축어 자동화: 앱이 열릴 때)
+      ▼
+MindGate: 통과 상태 확인 ──참──▶ 아무것도 안 함 → YouTube 그대로 사용
+      │ 거짓
+      ▼
+MindGate: 기록 화면 열기 → 1분 타이머 + 50자 작성
+      │ (세션 중 YouTube/쇼츠 소리 차단)
+      │ 두 조건 충족 → 화면 안 [예]/[아니요] 버튼 활성화
+      ▼
+ "정말 앱을 여실건가요?"
+   ├─ 예   → 10분 통과권 → 단축어로 메모 앱 저장 → youtube:// 로 이동
+   └─ 아니요 → 단축어로 메모 앱 저장 → MindGate "잘 참았어요" 화면
+```
+
+## 3. 파일 구성
+
+| 파일 | 역할 |
+|---|---|
+| `Sources/MindGateApp.swift` | 앱 진입점, 화면 전환, `mindgate://gate?app=youtube` URL 처리 |
+| `Sources/GateStore.swift` | 세션 상태, foreground 전용 타이머, 조건 판정, 예/아니요 처리, 강제종료 복원 |
+| `Sources/GateView.swift` | 기록 화면 + 화면 안 예/아니요 카드, '잘 참았어요' 화면 |
+| `Sources/GateIntents.swift` | 단축어에 노출되는 `통과 상태 확인` / `기록 화면 열기` |
+| `Sources/AudioGuard.swift` | 세션 중 YouTube·쇼츠·릴스 소리 차단 |
+| `Sources/NotesExporter.swift` | 단축어를 통해 메모 앱 폴더에 저장 (제목: 날짜 시간 앱이름) |
+| `Sources/PassStore.swift` | '예' 이후 10분 통과권 (루프 방지) |
+| `Sources/JournalStore.swift` | 앱 내부 백업 기록(JSON, 파일 보호) |
+| `Sources/HomeView.swift` | 지난 기록, 참은 횟수, 단축어 이름·게임 URL 스킴 설정 |
+| `Sources/TargetApp.swift` | 대상 앱 목록·URL 스킴, 규칙 상수(60초/50자/10분) |
+| `project.yml` | XcodeGen 프로젝트 정의 |
+| `.github/workflows/build.yml` | Mac 없이 GitHub의 클라우드 Mac에서 서명 안 된 .ipa 빌드 |
+
+## 4-A. Mac 없이 빌드·설치 (Windows + GitHub Actions + Sideloadly)
+
+**1) GitHub에 올리기**
+1. github.com에서 새 저장소 생성 (예: `mindgate`). **Public이면 macOS 빌드가 무료**, Private이면 월 무료 사용량에서 차감됩니다.
+2. 이 프로젝트 폴더(`11_iphone app block`)를 그대로 저장소 최상위로 올립니다 (`project.yml`, `Sources/`, `.github/`가 루트에 있어야 함).
+   ```powershell
+   cd "C:\jaewon_kim\02_projects\11_iphone app block"
+   git init -b main
+   git add .
+   git commit -m "MindGate 첫 버전"
+   git remote add origin https://github.com/<내 아이디>/mindgate.git
+   git push -u origin main
+   ```
+
+**2) 빌드**
+- push하면 자동 실행됩니다. 수동 실행: 저장소 → **Actions** → *Build unsigned IPA* → **Run workflow**
+- 5~10분 뒤 초록 체크가 뜨면 실행 화면 하단 **Artifacts → MindGate-ipa** 다운로드 → 압축 풀면 `MindGate.ipa`
+- 빨간 X(실패)면 **xcodebuild-log** 아티팩트나 *Build* 단계 로그의 `error:` 줄을 확인하세요.
+
+**3) iPhone에 설치 (Windows)**
+1. Apple 공식 **iTunes**(또는 Apple Devices 앱) 설치 — Sideloadly가 iPhone 드라이버로 사용
+2. **Sideloadly** 설치 (sideloadly.io) → iPhone을 USB로 연결 → `MindGate.ipa`를 끌어다 놓기
+3. Apple ID 입력 → **Start** (로그인은 직접 하세요. 무료 계정이면 별도 개발용 Apple ID를 추천)
+4. iPhone: **설정 → 일반 → VPN 및 기기 관리**에서 내 Apple ID 개발자 앱 **신뢰**
+5. iPhone: **설정 → 개인정보 보호 및 보안 → 개발자 모드** 켜기 → 재시동
+6. MindGate를 **한 번 실행** → 이제 단축어 앱에 MindGate 동작이 보입니다 (5-A, 5-B로 진행)
+
+> 무료 Apple ID: **7일마다 만료** → Sideloadly로 다시 설치(기록은 앱 데이터에 남음). 이렇게 설치한 앱은 최대 3개.
+> 연 $99 Apple Developer Program에 가입하면 1년짜리 서명이 가능합니다.
+
+## 4-B. Mac이 있을 때 빌드 (Xcode 15 이상)
+
+**방법 A — XcodeGen**
+```bash
+brew install xcodegen
+xcodegen generate
+open MindGate.xcodeproj
+```
+
+**방법 B — 수동**
+1. Xcode → New Project → iOS App (SwiftUI, 이름 MindGate, iOS 17+)
+2. 기본 생성된 `ContentView.swift`, `MindGateApp.swift` 삭제 후 `Sources/*.swift` 전부 추가
+3. Target → Info → **URL Types**에 Scheme `mindgate` 추가
+4. Info → `LSApplicationQueriesSchemes`에 `youtube`, `instagram`, `shortcuts` 추가
+
+그다음 Signing에서 본인 Apple ID(무료 계정도 가능, 7일마다 재설치)로 서명하고 iPhone에 설치 → **한 번 실행**해야 단축어 앱에 MindGate 동작이 나타납니다.
+
+## 5-A. 메모 저장용 단축어 만들기 (1회)
+
+iOS는 다른 앱이 메모 앱에 직접 쓰는 API를 주지 않으므로, 메모 앱 저장은 단축어가 대신합니다.
+
+1. **메모** 앱에서 폴더 **`앱 열기 전 메모`** 를 만듭니다.
+2. **단축어** 앱 → **단축어** 탭 → **+** → 이름을 정확히 **`MindGate 메모 저장`** 으로 지정
+3. 단축어 세부사항(ⓘ)에서 *입력 받기*를 켜고 유형을 **텍스트**로 둡니다.
+4. 액션 **`메모 생성`** 추가 → 본문: **단축어 입력**, 폴더: **앱 열기 전 메모**
+5. 저장. (MindGate가 본문 첫 줄에 `2026-11-28 14:05 YouTube`를 넣으므로 메모 앱이 그 줄을 제목으로 씁니다.)
+
+> 폴더 이름을 바꾸려면 메모 앱에서 새 폴더를 만들고 이 단축어의 [메모 생성] 폴더만 바꾸면 됩니다.
+> 단축어 이름을 바꿨다면 MindGate 홈 → *메모 저장 단축어 이름*에 같은 이름을 입력하세요.
+> 저장 순간 단축어 앱이 잠깐(0.5초 정도) 보였다가 YouTube 또는 MindGate로 넘어갑니다. x-callback 방식의 정상 동작입니다.
+
+## 5-B. 앱 가로채기 자동화 설정 (iPhone에서, 앱마다 1회)
+
+1. **단축어** 앱 → 하단 **자동화** → **+** (새로운 자동화)
+2. **앱** 선택 → *앱 선택*에서 **YouTube** 체크 → **열려 있음** 선택 → **즉시 실행** 선택 → 다음
+3. **새로운 빈 자동화** → 아래 액션 추가:
+   1. `통과 상태 확인` (MindGate) → 앱: **YouTube**
+   2. `만약(If)` → 입력: *통과 상태 확인* 결과, 조건: **거짓(false)**
+   3. If 블록 안에: `기록 화면 열기` (MindGate) → 앱: **YouTube**
+4. 저장. **"실행 시 알림"은 꺼두세요.**
+5. Instagram, 게임도 같은 방식으로 각각 만듭니다 (앱 파라미터만 Instagram/게임으로).
+
+> 게임은 URL 스킴이 앱마다 달라서, MindGate 홈의 *게임 URL 스킴*에 입력하면 '예' 후 자동으로 열립니다.
+> 모르면 비워두세요. '예'를 누른 뒤 홈에서 게임 아이콘을 다시 누르면 10분간은 통과됩니다.
+> 게임이 여러 개면 2번 단계에서 여러 앱을 체크해도 됩니다.
+
+## 6. YouTube/쇼츠 소리 차단
+
+MindGate는 기록 세션 동안 다른 앱과 섞이지 않는 `.playback` 오디오 세션을 켭니다(`AudioGuard`).
+iOS는 이때 YouTube·Instagram의 오디오를 **중단(interruption)** 시키므로 쇼츠 자동재생, Premium 백그라운드 재생, PiP 재생이 멈춥니다.
+세션이 끝나면 "다른 앱에 재개 알림" 없이 해제하므로 YouTube가 저절로 다시 재생되지도 않습니다.
+
+**한계:** 자동화가 MindGate를 띄우기까지 약 0.3~1초 동안은 YouTube가 먼저 화면에 나오므로,
+쇼츠가 그 사이 소리를 잠깐 낼 수 있습니다. 이 짧은 순간은 iOS 구조상 막을 수 없습니다.
+
+**실기기 확인 체크리스트**
+1. YouTube 쇼츠 탭을 연 상태에서 앱을 닫고, 아이콘을 다시 눌러 MindGate가 뜬 뒤 소리가 멈추는지
+2. MindGate 기록 중 홈으로 나갔다가 YouTube를 다시 눌렀을 때 소리가 다시 끊기는지
+3. (Premium이면) 백그라운드 재생 중 진입했을 때 멈추는지
+4. Instagram 릴스도 같은 방식으로 확인
+
+## 7. 남는 허점과 강화 방법
+
+- **자동화를 직접 끄거나 삭제하면** 우회됩니다. 이건 iOS가 사용자에게 보장하는 권한이라 막을 수 없습니다. 더 강하게 하려면:
+  - **스크린 타임 → 콘텐츠 및 개인정보 보호 제한 → 암호**를 다른 사람이 설정해 두고 단축어 앱 사용을 제한하는 식으로 스스로 묶어둘 수 있습니다.
+  - **고급 버전:** Apple의 Screen Time API(`FamilyControls` + `ManagedSettings` + `DeviceActivity`)로 대상 앱 자체를 *차단 방패(Shield)*로 막고, '예'를 눌렀을 때만 10분간 방패를 해제하는 방식. 우회가 훨씬 어렵지만 **Family Controls 권한(Apple 승인 필요)**, 유료 개발자 계정, 앱 확장 3개가 필요합니다. 원하면 이 버전도 작성할 수 있습니다.
+- 1분 동안 **물리적으로** 앱 전환을 막고 싶다면, 설정 → 손쉬운 사용 → **사용법 유도**를 켜두고 기록할 때 측면 버튼 3번 클릭으로 직접 잠글 수 있습니다(일반 앱이 자동으로 켜는 건 불가).
+
+## 8. 수정하기 쉬운 값 (`TargetApp.swift`의 `Rules`)
+
+```swift
+static let requiredSeconds = 60       // 최소 기록 시간
+static let requiredChars = 50         // 최소 글자 수(공백 제외)
+static let passMinutes = 10           // '예' 이후 통과 시간
+```
