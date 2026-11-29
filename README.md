@@ -6,6 +6,13 @@ YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
 `Yes`를 눌러야만 원래 앱이 열리고, 쓴 기록은 **메모(Notes) 앱의 `Before Opening Apps` 폴더**에
 `2026-11-28 14:05 YouTube` 같은 제목으로 저장됩니다.
 
+| 버전 | 위치 | 방식 | 설치 |
+|---|---|---|---|
+| **iPhone** | `Sources/` | SwiftUI 앱 + 단축어 자동화 | 아래 4~5장 |
+| **노트북(PC)** | `desktop/` | Chrome / Edge 확장 프로그램 | [9장](#9-노트북pc-버전--chrome--edge-확장-프로그램), 자세히는 [`desktop/README.md`](desktop/README.md) |
+
+두 버전 모두 규칙(1분 / 50자 / 10분 통과권), 화면 문구, 기록 형식이 같습니다.
+
 ---
 
 ## 1. iOS에서 가능한 것과 불가능한 것
@@ -59,6 +66,9 @@ MindGate: Open Journal → 1분 타이머 + 50자 작성
 | `Sources/TargetApp.swift` | 대상 앱 목록·URL 스킴, 규칙 상수(60초/50자/10분) |
 | `project.yml` | XcodeGen 프로젝트 정의 |
 | `.github/workflows/build.yml` | Mac 없이 GitHub의 클라우드 Mac에서 서명 안 된 .ipa 빌드 |
+| `desktop/extension/` | 노트북용 Chrome/Edge 확장 프로그램 (9장) |
+| `desktop/harden.ps1` | (선택) 노트북 브라우저의 시크릿·게스트 모드 끄기 |
+| `desktop/README.md` | 노트북 버전 상세 설명 |
 
 ## 4-A. Mac 없이 빌드·설치 (Windows + GitHub Actions + Sideloadly)
 
@@ -165,3 +175,34 @@ static let requiredSeconds = 60       // 최소 기록 시간
 static let requiredChars = 50         // 최소 글자 수(공백 제외)
 static let passMinutes = 10           // 'Yes' 이후 통과 시간
 ```
+
+## 9. 노트북(PC) 버전 — Chrome / Edge 확장 프로그램
+
+노트북에서 YouTube는 브라우저(또는 브라우저로 설치한 YouTube 웹앱)로 열리므로,
+iPhone의 "단축어 자동화" 역할을 **브라우저 확장 프로그램**이 맡습니다.
+`youtube.com` / `instagram.com` 페이지가 **뜨기 전에** 같은 기록 화면으로 바뀌고,
+`Yes`를 누르면 원래 열려던 주소로 이동합니다.
+
+| iPhone | 노트북 |
+|---|---|
+| 단축어 자동화가 앱 열기를 가로챔 | 사이트 접속 요청 자체를 기록 화면으로 바꿈 (영상 내부 이동·뒤로가기도 감지) |
+| 10분 통과권 | 통과권이 있는 동안만 가로채기 해제, 만료되면 자동 복원 |
+| 앱을 나가면 타이머 멈춤 | 탭이 앞에 있고 창이 선택된 상태일 때만 시간이 흐름 |
+| 강제 종료해도 이어서 작성 | 탭·브라우저를 닫아도 글과 경과 시간 유지 |
+| YouTube 소리 차단 | 기록 중 모든 YouTube/Instagram 탭의 영상 일시정지 |
+| 홈 화면(지난 기록) | 툴바의 **M** 아이콘 → 홈 화면 (지난 기록, 참은 횟수, 남은 통과권) |
+| 메모 앱 `Before Opening Apps` 폴더 | `다운로드\Before Opening Apps\2026-11-28 14-05 YouTube.txt` (백업용 사본) |
+
+### 설치 (브라우저마다 1회)
+
+1. 주소창에 `chrome://extensions` (Edge는 `edge://extensions`) → **개발자 모드** 켜기
+2. **압축해제된 확장 프로그램을 로드합니다** → `desktop\extension` 폴더 선택
+3. 툴바 🧩 아이콘 → **MindGate for Desktop** 옆 📌 (고정)
+4. 설정 → 다운로드 → **"다운로드 전에 각 파일의 저장 위치 확인" 끄기**
+5. `youtube.com` 접속 → 기록 화면이 뜨면 완료
+
+> 확장은 이 폴더에서 직접 실행되므로 **프로젝트 폴더를 옮기거나 지우지 마세요.**
+> 코드를 고친 뒤에는 확장 관리 페이지에서 MindGate 카드의 ↻를 누르세요.
+> 시크릿 창 우회를 막으려면 관리자 PowerShell에서 `desktop\harden.ps1`을 실행합니다.
+
+설계 근거, 파일별 역할, 남는 허점은 [`desktop/README.md`](desktop/README.md)를 보세요.
