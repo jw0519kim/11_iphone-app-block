@@ -51,6 +51,9 @@ struct GateView: View {
                          onNo:  { editorFocused = false; store.decline() })
         }
         .padding()
+        // iPad: keep the writing area at a readable width, centered
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
         .onAppear {
             editorFocused = true
             store.becameActive()
