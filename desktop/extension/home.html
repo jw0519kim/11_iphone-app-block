@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MindGate</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="home">
+  <main>
+    <h1>MindGate</h1>
+    <p class="flash" id="flash" hidden></p>
+
+    <section class="card">
+      <h2>Summary</h2>
+      <dl class="stats">
+        <div><dt>Total entries</dt><dd id="total">0</dd></div>
+        <div><dt>Times not opened</dt><dd id="resisted">0</dd></div>
+      </dl>
+      <ul id="passes" class="passes"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Past entries</h2>
+      <p class="empty" id="empty">No entries yet</p>
+      <ul id="entries" class="entries"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Settings</h2>
+      <label class="row">
+        <input type="checkbox" id="saveNoteFiles" />
+        Save each entry as a .txt file
+      </label>
+      <label class="col">
+        Folder inside your Downloads folder
+        <input type="text" id="notesFolder" />
+      </label>
+      <p class="hint">Files are named like <code>2026-11-28 14-05 YouTube.txt</code>.
+        Turn off "Ask where to save each file" in the browser's download settings so no dialog pops up.</p>
+    </section>
+  </main>
+  <script type="module" src="home.js"></script>
+</body>
+</html>

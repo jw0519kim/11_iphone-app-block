@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "MindGate for Desktop",
+  "version": "1.0.0",
+  "description": "Before YouTube/Instagram opens, write down how you feel for 1 minute and 50 characters.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "webNavigation",
+    "scripting",
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "downloads"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.youtu.be/*",
+    "*://*.instagram.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "MindGate"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["gate.html"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

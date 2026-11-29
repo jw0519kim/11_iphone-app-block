@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MindGate</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="gate">
+  <main>
+    <header>
+      <p class="sub" id="about">You were about to open YouTube</p>
+      <h1>How are you feeling,<br />and what's going on right now?</h1>
+    </header>
+
+    <textarea id="draft" autofocus spellcheck="false"
+      placeholder="e.g. Stuck on my assignment and frustrated. Wanted a break, so I clicked it out of habit…"></textarea>
+
+    <section class="conditions">
+      <div class="cond" id="timeCond">
+        <span class="dot"></span>
+        <div>
+          <span class="label" id="timeLabel">60s left</span>
+          <div class="bar"><i id="timeBar"></i></div>
+        </div>
+      </div>
+      <div class="cond" id="textCond">
+        <span class="dot"></span>
+        <div>
+          <span class="label" id="textLabel">0 / 50 characters (excluding spaces)</span>
+          <div class="bar"><i id="textBar"></i></div>
+        </div>
+      </div>
+      <p class="paused" id="paused" hidden>Timer paused — it only runs while this tab is in front.</p>
+    </section>
+
+    <section class="decision">
+      <h2>Do you really want to open the app?</h2>
+      <p class="hint" id="hint">"Yes" unlocks after 1 minute and 50 characters</p>
+      <div class="buttons">
+        <button id="no" class="secondary">No</button>
+        <button id="yes" class="primary" disabled>Yes</button>
+      </div>
+      <p class="error" id="error" hidden></p>
+    </section>
+  </main>
+  <script type="module" src="gate.js"></script>
+</body>
+</html>
