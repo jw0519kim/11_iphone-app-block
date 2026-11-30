@@ -2,15 +2,16 @@
 //
 // Layer 1 (declarativeNetRequest): any top-level load of youtube.com / instagram.com is
 //   redirected to gate.html BEFORE the page loads, so nothing plays. The rule for a site is
-//   removed only while that site has a valid 10-minute pass ("Yes").
+//   removed only while that site has a valid pass ("Yes", for the time the user picked).
 // Layer 2 (webNavigation): catches what never hits the network — Back/Forward cache,
 //   YouTube's in-page (SPA) navigation after a pass expired, service-worker served pages.
+// Expiry: when a pass runs out, tabs still open on that site are sent back to the journal.
 // Audio guard: while a journal session is active, every YouTube/Instagram tab is paused
 //   (like AVAudioSession interruption on iPhone). Nothing is resumed afterwards.
 
 import {
   RULES, TARGETS, DEFAULT_SETTINGS,
-  appForUrl, urlPatterns, meaningfulCharCount, noteTitle, noteBody,
+  appForUrl, clampPass, urlPatterns, meaningfulCharCount, noteTitle, noteBody,
 } from "./config.js";
 
 const GATE = chrome.runtime.getURL("gate.html");
@@ -77,9 +78,9 @@ async function syncRules() {
   });
 }
 
-async function grantPass(app) {
+async function grantPass(app, minutes) {
   const passes = await get("passes", {});
-  passes[app] = Date.now() + RULES.passMinutes * 60_000;
+  passes[app] = Date.now() + clampPass(minutes) * 60_000;
   await set({ passes });
   await syncRules();
 }
@@ -89,9 +90,28 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (!settings) await set({ settings: DEFAULT_SETTINGS });
   await syncRules();
 });
-chrome.runtime.onStartup.addListener(syncRules);
+chrome.runtime.onStartup.addListener(async () => {
+  await syncRules();
+  await enforceOpenTabs();
+});
 chrome.alarms.create("sync", { periodInMinutes: 1 }); // safety net
-chrome.alarms.onAlarm.addListener(() => syncRules());
+// "pass:<app>" fires at expiry → restore the rule and pull open tabs back to the journal
+chrome.alarms.onAlarm.addListener(async () => {
+  await syncRules();
+  await enforceOpenTabs();
+});
+
+/** Any tab still showing a target site without a valid pass → journal (even mid-video). */
+async function enforceOpenTabs() {
+  const tabs = await chrome.tabs.query({ url: urlPatterns() });
+  let silenced = false;
+  for (const tab of tabs) {
+    const app = appForUrl(tab.url ?? "");
+    if (!app || (await hasPass(app))) continue;
+    if (!silenced) { await silenceTargets(); silenced = true; }
+    await chrome.tabs.update(tab.id, { url: gateUrl(app, tab.url) }).catch(() => {});
+  }
+}
 
 // ---------- Layer 2: navigations that bypass the network ----------
 
@@ -143,7 +163,7 @@ async function saveNoteFile(entry) {
 }
 
 /** "Yes" / "No" — mirrors GateStore.confirmOpen() / decline(). */
-async function finish(decision) {
+async function finish(decision, minutes) {
   const session = await get("session", null);
   if (!session) return { ok: false, reason: "no-session" };
 
@@ -169,7 +189,11 @@ async function finish(decision) {
     journal.unshift(entry);
     await set({ journal });
   }
-  if (decision === "opened") await grantPass(session.app); // rule removed before we reply
+  if (decision === "opened") {
+    const m = clampPass(minutes);
+    await set({ lastPassMinutes: m });
+    await grantPass(session.app, m); // rule removed before we reply
+  }
 
   let noteError = null;
   if (text) {
@@ -193,7 +217,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       case "hasPass":
         return { ok: true, pass: await hasPass(msg.app) };
       case "finish":
-        return finish(msg.decision);
+        return finish(msg.decision, msg.minutes);
       default:
         return { ok: false, reason: "unknown" };
     }

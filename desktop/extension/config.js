@@ -3,8 +3,25 @@
 export const RULES = {
   requiredSeconds: 60, // minimum 1 minute on the journal screen (focused tab only)
   requiredChars: 50,   // minimum 50 characters, whitespace excluded
-  passMinutes: 10,     // after "Yes", don't intercept this site again for this long
+  // After "Yes" the user picks how long the site stays open (1 min … 2 h 59 min).
+  minPassMinutes: 1,
+  maxPassMinutes: 179,
+  defaultPassMinutes: 10,
 };
+
+export function clampPass(minutes) {
+  const m = Math.round(Number(minutes));
+  if (!Number.isFinite(m)) return RULES.defaultPassMinutes;
+  return Math.min(Math.max(m, RULES.minPassMinutes), RULES.maxPassMinutes);
+}
+
+/** 75 → "1 h 15 min", 5 → "5 min", 120 → "2 h" (same as iPhone formatMinutes). */
+export function formatMinutes(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} min`;
+}
 
 /** Sites to intercept. Add more here (rule ids must be unique). */
 export const TARGETS = {

@@ -3,7 +3,7 @@
 // - Draft and elapsed time live in chrome.storage.local, so closing the tab, closing the
 //   browser or opening YouTube again just resumes the same session.
 
-import { RULES, TARGETS, appForUrl, meaningfulCharCount } from "./config.js";
+import { RULES, TARGETS, appForUrl, meaningfulCharCount, clampPass, formatMinutes } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const send = (msg) => chrome.runtime.sendMessage(msg);
@@ -30,6 +30,27 @@ function decodeURIComponentSafe(s) {
 }
 
 let session = null;
+let openMinutes = RULES.defaultPassMinutes;
+
+// "Open for [h] [min]" — 1 min … 2 h 59 min, 1-minute steps
+function setupDuration() {
+  const opt = (v, label) => Object.assign(document.createElement("option"), { value: v, textContent: label });
+  for (let h = 0; h <= Math.floor(RULES.maxPassMinutes / 60); h++) $("hours").append(opt(h, `${h} h`));
+  for (let m = 0; m < 60; m++) $("minutes").append(opt(m, `${m} min`));
+  const onChange = () => {
+    openMinutes = clampPass(Number($("hours").value) * 60 + Number($("minutes").value));
+    syncDuration();
+    render();
+  };
+  $("hours").addEventListener("change", onChange);
+  $("minutes").addEventListener("change", onChange);
+  syncDuration();
+}
+
+function syncDuration() {
+  $("hours").value = String(Math.floor(openMinutes / 60));
+  $("minutes").value = String(openMinutes % 60);
+}
 
 async function persist() {
   await chrome.storage.local.set({ session });
@@ -55,7 +76,9 @@ function render() {
   $("textCond").classList.toggle("done", textOk);
 
   $("yes").disabled = !canOpen;
+  $("yes").textContent = canOpen ? `Yes, for ${formatMinutes(openMinutes)}` : "Yes";
   $("hint").hidden = canOpen;
+  $("duration").hidden = !canOpen;
   $("paused").hidden = timeOk || isForeground();
   document.title = canOpen ? "MindGate — ready" : `MindGate — ${TARGETS[session.app].name}`;
 }
@@ -75,6 +98,10 @@ async function start() {
     ? { ...stored, app, returnUrl }
     : { app, returnUrl, draft: "", elapsed: 0 };
   await persist();
+
+  const last = (await chrome.storage.local.get("lastPassMinutes")).lastPassMinutes;
+  if (last) openMinutes = clampPass(last);
+  setupDuration();
 
   $("draft").value = session.draft;
   $("draft").focus();
@@ -131,7 +158,7 @@ async function decide(decision) {
   session.draft = $("draft").value;
   await persist();
   leaving = true;
-  const r = await send({ type: "finish", decision });
+  const r = await send({ type: "finish", decision, minutes: openMinutes });
   if (!r?.ok) {
     leaving = false;
     $("no").disabled = false;

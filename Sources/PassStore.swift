@@ -1,15 +1,19 @@
 import Foundation
 
-/// Grants a temporary pass to an app after the user taps "Yes".
+/// Grants a temporary pass to an app after the user taps "Yes" (duration chosen by the user).
+/// While the pass is valid, "Check Pass" returns true, so the app opens directly — even after
+/// closing and reopening it. Once it expires the next open goes through MindGate again.
 /// The Shortcuts automation runs every time YouTube opens, so without a pass we'd loop:
 /// MindGate → YouTube → MindGate → ...
 /// UserDefaults is thread-safe, so App Intents (background) can call this directly.
 enum PassStore {
     private static func key(_ app: TargetApp) -> String { "pass.\(app.rawValue)" }
 
-    static func grant(_ app: TargetApp, minutes: Int = Rules.passMinutes) {
-        let expiry = Date().addingTimeInterval(TimeInterval(minutes * 60))
+    @discardableResult
+    static func grant(_ app: TargetApp, minutes: Int) -> Date {
+        let expiry = Date().addingTimeInterval(TimeInterval(Rules.clampPass(minutes) * 60))
         UserDefaults.standard.set(expiry, forKey: key(app))
+        return expiry
     }
 
     static func isValid(_ app: TargetApp) -> Bool {

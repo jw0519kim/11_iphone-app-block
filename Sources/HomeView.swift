@@ -53,7 +53,7 @@ struct HomeView: View {
                 } header: {
                     Text("Game URL scheme (optional)")
                 } footer: {
-                    Text("If left empty, after tapping \"Yes\" tap the game icon on your Home Screen again — it will open for \(Rules.passMinutes) minutes.")
+                    Text("If left empty, after tapping \"Yes\" tap the game icon on your Home Screen again — it stays open for the time you chose.")
                 }
             }
             .navigationTitle("MindGate")

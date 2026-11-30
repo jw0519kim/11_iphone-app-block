@@ -8,8 +8,6 @@ struct GateView: View {
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var editorFocused: Bool
 
-    private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     var body: some View {
         let app = store.target ?? .youtube
 
@@ -47,6 +45,7 @@ struct GateView: View {
                 progress: Double(store.charCount) / Double(Rules.requiredChars))
 
             DecisionCard(yesEnabled: store.canOpen,
+                         minutes: $store.openMinutes,
                          onYes: { editorFocused = false; store.confirmOpen() },
                          onNo:  { editorFocused = false; store.decline() })
         }
@@ -54,16 +53,14 @@ struct GateView: View {
         // iPad: keep the writing area at a readable width, centered
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
+        // time only runs while in the foreground (active); the clock itself lives in GateStore
         .onAppear {
             editorFocused = true
-            store.becameActive()
+            store.setForeground(scenePhase == .active)
         }
+        .onDisappear { store.setForeground(false) }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active { store.becameActive() }
-        }
-        // time only runs while in the foreground (active)
-        .onReceive(ticker) { _ in
-            if scenePhase == .active { store.tick() }
+            store.setForeground(newPhase == .active)
         }
         .interactiveDismissDisabled(true)
     }
@@ -72,6 +69,7 @@ struct GateView: View {
 /// "Do you really want to open the app?" card, always visible on the journal screen
 private struct DecisionCard: View {
     let yesEnabled: Bool
+    @Binding var minutes: Int
     let onYes: () -> Void
     let onNo: () -> Void
 
@@ -82,6 +80,8 @@ private struct DecisionCard: View {
             if !yesEnabled {
                 Text("\"Yes\" unlocks after 1 minute and 50 characters")
                     .font(.caption).foregroundStyle(.secondary)
+            } else {
+                DurationPicker(minutes: $minutes)
             }
             HStack(spacing: 12) {
                 Button(action: onNo) {
@@ -90,7 +90,7 @@ private struct DecisionCard: View {
                 .buttonStyle(.bordered)
 
                 Button(action: onYes) {
-                    Text("Yes").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(yesEnabled ? "Yes, for \(formatMinutes(minutes))" : "Yes").frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!yesEnabled)
@@ -99,6 +99,37 @@ private struct DecisionCard: View {
         .padding()
         .background(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary))
         .animation(.default, value: yesEnabled)
+    }
+}
+
+/// "Open for [h] [min]" — 1 min … 2 h 59 min, in 1-minute steps
+private struct DurationPicker: View {
+    @Binding var minutes: Int
+
+    private var hours: Binding<Int> {
+        Binding(get: { minutes / 60 },
+                set: { minutes = Rules.clampPass($0 * 60 + minutes % 60) })
+    }
+    private var mins: Binding<Int> {
+        Binding(get: { minutes % 60 },
+                set: { minutes = Rules.clampPass((minutes / 60) * 60 + $0) })
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Open for").font(.subheadline)
+            Picker("Hours", selection: hours) {
+                ForEach(0...(Rules.maxPassMinutes / 60), id: \.self) { Text("\($0) h").tag($0) }
+            }
+            Picker("Minutes", selection: mins) {
+                ForEach(0..<60, id: \.self) { m in
+                    Text("\(m) min").tag(m)
+                        .disabled(minutes / 60 == 0 && m == 0)   // total must be ≥ 1 min
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .font(.subheadline.monospacedDigit())
     }
 }
 

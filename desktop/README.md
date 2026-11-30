@@ -4,7 +4,9 @@ iPhone 버전(`../Sources`)과 같은 규칙을 **Chrome / Edge 확장 프로그
 
 - `youtube.com`(또는 `instagram.com`)을 열면 페이지가 **뜨기 전에** MindGate 기록 화면으로 바뀝니다.
 - **[No]는 항상** 누를 수 있고, **[Yes]는 1분 경과 + 50자(공백 제외)** 이상일 때만 활성화됩니다.
-- `Yes` → 원래 열려던 주소로 이동 + **10분 통과권**. `No` → MindGate 홈.
+- `Yes`가 활성화되면 **Open for [시간] [분]** 으로 사이트를 열어둘 시간을 **1분 ~ 2시간 59분**(1분 단위) 고릅니다.
+  `Yes` → 원래 열려던 주소로 이동 + 그 시간만큼 통과권. `No` → MindGate 홈.
+- 통과권이 남아 있으면 탭·브라우저를 껐다 켜도 바로 열리고, **시간이 다 되면 보고 있던 탭도 즉시(최대 1분 이내)** 기록 화면으로 바뀌어 다시 1분 / 50자를 요구합니다.
 - 쓴 기록은 **다운로드 폴더 안 `Before Opening Apps` 폴더**에 `2026-11-28 14-05 YouTube.txt`로 저장됩니다
   (Windows 파일명에는 `:`를 못 써서 `14-05`). 확장 프로그램 내부에도 백업됩니다.
 
@@ -23,7 +25,8 @@ iPhone 버전(`../Sources`)과 같은 규칙을 **Chrome / Edge 확장 프로그
 | iPhone (`Sources/`) | 노트북 (`desktop/extension/`) |
 |---|---|
 | 단축어 자동화 "앱이 열릴 때" | `declarativeNetRequest` 리디렉션 — 네트워크 요청 단계에서 `gate.html`로 교체 |
-| `Check Pass` (10분 통과권) | `passes` 저장 + 통과권 동안만 해당 사이트 규칙 제거, 만료 시 `alarms`로 규칙 복원 |
+| `Check Pass` (고른 시간 통과권) | `passes` 저장 + 통과권 동안만 해당 사이트 규칙 제거, 만료 시 `alarms`로 규칙 복원 + 열린 탭을 기록 화면으로 |
+| 만료 알림 → 기록 화면 | 알림 없이 열린 탭을 바로 기록 화면으로 전환 (iPhone보다 강함) |
 | 나가면 타이머 멈춤 (foreground 전용) | 탭이 **보이고 창에 포커스가 있을 때만** 1초씩 증가 |
 | 다시 YouTube를 눌러도 또 MindGate, 글 이어짐 | 세션(글·경과 시간)을 `chrome.storage.local`에 저장 → 탭을 닫든 브라우저를 끄든 복원 |
 | 출구 없는 화면 | 홈 화면을 열어도 세션이 있으면 기록 화면으로 되돌림, 탭 닫기 시 경고 |
@@ -35,7 +38,7 @@ iPhone 버전(`../Sources`)과 같은 규칙을 **Chrome / Edge 확장 프로그
 
 - **뒤로/앞으로 가기 캐시**, **YouTube 내부 이동(SPA)**, YouTube 서비스워커가 직접 띄운 페이지처럼
   네트워크를 거치지 않는 이동은 `webNavigation`으로 한 번 더 잡습니다.
-  → 통과권이 끝난 뒤 열려 있던 YouTube 탭에서 **다른 영상을 누르는 순간** 다시 기록 화면이 뜹니다.
+  → 통과권이 끝나면 열려 있던 YouTube 탭은 영상 시청 중이어도 기록 화면으로 바뀝니다(만료 알람 + 1분 주기 점검).
 - 기록 화면을 여러 탭에 띄워도 포커스된 탭 하나만 시간이 흐르고, 글은 탭끼리 동기화됩니다.
 - 다른 사이트에 **삽입된 YouTube 영상(embed)** 은 막지 않습니다(최상위 페이지만 대상).
 
@@ -69,7 +72,7 @@ MindGate는 별도 프로그램이 아니라 **브라우저 안에서만** 동�
 | 파일 | 역할 |
 |---|---|
 | `extension/manifest.json` | 권한·호스트 정의 (MV3) |
-| `extension/config.js` | 규칙(60초/50자/10분), 대상 사이트 목록, 노트 제목·본문 형식 |
+| `extension/config.js` | 규칙(60초/50자/사용 시간 1~179분), 대상 사이트 목록, 노트 제목·본문 형식 |
 | `extension/background.js` | 리디렉션 규칙, 통과권, SPA/캐시 이동 감시, 소리 차단, Yes/No 처리, .txt 저장 |
 | `extension/gate.html` · `gate.js` | 기록 화면 + "Do you really want to open the app?" 카드 |
 | `extension/home.html` · `home.js` | 홈 화면 (지난 기록·설정) |
@@ -82,7 +85,9 @@ MindGate는 별도 프로그램이 아니라 **브라우저 안에서만** 동�
 export const RULES = {
   requiredSeconds: 60, // 최소 기록 시간
   requiredChars: 50,   // 최소 글자 수(공백 제외)
-  passMinutes: 10,     // 'Yes' 이후 통과 시간
+  minPassMinutes: 1,       // 'Yes' 시간 선택 최솟값
+  maxPassMinutes: 179,     // 최댓값 (2시간 59분)
+  defaultPassMinutes: 10,  // 처음 선택값
 };
 ```
 

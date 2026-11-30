@@ -3,6 +3,7 @@ import UIKit
 
 /// State of the current journaling session.
 /// - The timer only runs while the app is in the foreground → you can't wait out the minute on the home screen.
+///   It lives here (not in the view) and counts real wall-clock time, so typing never pauses it.
 /// - Draft text and elapsed time are persisted, so leaving and tapping YouTube again resumes the session.
 /// - AudioGuard silences YouTube/Shorts while the session is active.
 @MainActor
@@ -23,7 +24,17 @@ final class GateStore: ObservableObject {
         didSet { defaults.set(draft, forKey: K.draft) }
     }
 
+    /// How long the app stays open after "Yes" (1 min … 2 h 59 min). Remembers the last choice.
+    @Published var openMinutes: Int = Rules.defaultPassMinutes {
+        didSet { defaults.set(openMinutes, forKey: Settings.lastPassMinutesKey) }
+    }
+
     private let defaults = UserDefaults.standard
+
+    // Foreground-only stopwatch
+    private var ticker: Timer?
+    private var lastTick: Date?
+    private var carry: TimeInterval = 0
 
     private enum K {
         static let target = "session.target"
@@ -31,7 +42,11 @@ final class GateStore: ObservableObject {
         static let elapsed = "session.elapsed"
     }
 
-    private init() { restore() }
+    private init() {
+        let saved = defaults.integer(forKey: Settings.lastPassMinutesKey)
+        openMinutes = saved > 0 ? Rules.clampPass(saved) : Rules.defaultPassMinutes
+        restore()
+    }
 
     // MARK: - Conditions
 
@@ -53,27 +68,59 @@ final class GateStore: ObservableObject {
         AudioGuard.silenceOthers()
     }
 
-    /// Called whenever the screen comes back to the front → silences anything that started playing again
-    func becameActive() {
-        if phase == .writing { AudioGuard.silenceOthers() }
+    /// Called by the journal screen when it comes to the front (true) or leaves it (false).
+    /// The clock only runs in between, so waiting on the Home Screen doesn't count.
+    func setForeground(_ active: Bool) {
+        if active, phase == .writing {
+            AudioGuard.silenceOthers()   // silence anything that started playing again
+            guard ticker == nil else { return }
+            lastTick = Date()
+            let t = Timer(timeInterval: 0.25, repeats: true) { _ in
+                Task { @MainActor in GateStore.shared.advanceClock() }
+            }
+            RunLoop.main.add(t, forMode: .common)   // keeps firing while typing/scrolling
+            ticker = t
+        } else {
+            advanceClock()
+            stopClock()
+        }
     }
 
-    /// Called every second (foreground only)
-    func tick() {
+    /// Adds the real time since the last tick to `elapsed`.
+    private func advanceClock() {
+        guard let last = lastTick else { return }
+        let now = Date()
+        // Cap each step: if the app was suspended without us noticing, that time doesn't count.
+        carry += min(max(now.timeIntervalSince(last), 0), 2)
+        lastTick = now
+        let whole = Int(carry)
+        guard whole > 0 else { return }
+        carry -= Double(whole)
         guard phase == .writing, elapsed < Rules.requiredSeconds else { return }
-        elapsed += 1
+        elapsed = min(Rules.requiredSeconds, elapsed + whole)
         defaults.set(elapsed, forKey: K.elapsed)
     }
 
-    /// "Yes" → grant pass → save to Notes (via shortcut) → open the target app
+    private func stopClock() {
+        ticker?.invalidate()
+        ticker = nil
+        lastTick = nil
+        carry = 0
+    }
+
+    /// "Yes" → grant a pass for the chosen time → save to Notes (via shortcut) → open the target app.
+    /// While the pass is valid the app opens directly (even after quitting and relaunching it);
+    /// when it runs out, a notification brings the user back to the journal.
     func confirmOpen() {
         guard canOpen, let app = target else { return }
+        let minutes = Rules.clampPass(openMinutes)
         let entry = finish(app, .opened)
-        PassStore.grant(app)
+        let expiry = PassStore.grant(app, minutes: minutes)
+        PassExpiryNotifier.schedule(app, at: expiry, minutes: minutes)
 
         guard let appURL = app.launchURL else {
             // No game URL scheme set: save the note, return to MindGate, show a hint
-            infoMessage = "Note saved. Tap the \(app.displayName) icon on your Home Screen again. (Pass valid for \(Rules.passMinutes) min)"
+            infoMessage = "Note saved. Tap the \(app.displayName) icon on your Home Screen again. (Open for \(formatMinutes(minutes)))"
             NotesExporter.save(entry, thenOpen: URL(string: "mindgate://")!) { [weak self] in
                 self?.infoMessage = "Couldn't save to Notes. Make sure the shortcut \"\(NotesExporter.shortcutName)\" exists."
             }
@@ -116,6 +163,7 @@ final class GateStore: ObservableObject {
             text: draft.trimmingCharacters(in: .whitespacesAndNewlines),
             secondsSpent: elapsed, decision: decision)
         if !entry.text.isEmpty { JournalStore.shared.add(entry) }
+        stopClock()
         clearSession()
         phase = .idle
         AudioGuard.release()   // released without notifyOthers → YouTube won't auto-resume

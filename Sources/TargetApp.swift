@@ -43,12 +43,30 @@ enum TargetApp: String, AppEnum, CaseIterable, Codable, Identifiable {
 enum Rules {
     static let requiredSeconds = 60      // minimum 1 minute
     static let requiredChars = 50        // minimum 50 characters (excluding whitespace)
-    static let passMinutes = 10          // after "Yes", don't intercept this app again for this long
+    // After "Yes", the user picks how long the app stays open (no interception during that time).
+    static let minPassMinutes = 1        // 1 min
+    static let maxPassMinutes = 179      // 2 h 59 min
+    static let defaultPassMinutes = 10
+
+    static func clampPass(_ minutes: Int) -> Int {
+        min(max(minutes, minPassMinutes), maxPassMinutes)
+    }
+}
+
+/// 75 → "1 h 15 min", 5 → "5 min", 120 → "2 h"
+func formatMinutes(_ minutes: Int) -> String {
+    let h = minutes / 60, m = minutes % 60
+    switch (h, m) {
+    case (0, _): return "\(m) min"
+    case (_, 0): return "\(h) h"
+    default: return "\(h) h \(m) min"
+    }
 }
 
 enum Settings {
     static let gameSchemeKey = "settings.gameScheme"
     static let shortcutNameKey = "settings.shortcutName"
+    static let lastPassMinutesKey = "settings.lastPassMinutes"
 }
 
 /// Character count excluding spaces/newlines (prevents padding with spaces)

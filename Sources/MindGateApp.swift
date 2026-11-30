@@ -1,15 +1,22 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct MindGateApp: App {
     @StateObject private var gate = GateStore.shared
     @StateObject private var journal = JournalStore.shared
 
+    init() {
+        // Must be set before launch finishes so a tapped "Time's up" notification is delivered
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(gate)
                 .environmentObject(journal)
+                .task { PassExpiryNotifier.requestAuthorization() }
                 // Alternate entry: Shortcuts "Open URL" action with mindgate://gate?app=youtube
                 .onOpenURL { url in
                     guard url.scheme == "mindgate" else { return }

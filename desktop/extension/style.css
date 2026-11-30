@@ -104,3 +104,9 @@ button { font: inherit; cursor: pointer; }
   border: 1px solid var(--line); background: var(--bg); color: var(--text);
 }
 code { font-size: 12px; }
+.duration { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 10px; font-size: 15px; }
+.duration select {
+  font: inherit; font-variant-numeric: tabular-nums; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
+.duration[hidden] { display: none; }

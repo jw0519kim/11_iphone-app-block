@@ -37,6 +37,11 @@
     <section class="decision">
       <h2>Do you really want to open the app?</h2>
       <p class="hint" id="hint">"Yes" unlocks after 1 minute and 50 characters</p>
+      <div class="duration" id="duration" hidden>
+        <label for="hours">Open for</label>
+        <select id="hours" aria-label="Hours"></select>
+        <select id="minutes" aria-label="Minutes"></select>
+      </div>
       <div class="buttons">
         <button id="no" class="secondary">No</button>
         <button id="yes" class="primary" disabled>Yes</button>
