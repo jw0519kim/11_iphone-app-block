@@ -99,8 +99,8 @@ MindGate: Open Journal → 1분 타이머 + 50자 작성
 - 빨간 X(실패)면 **xcodebuild-log** 아티팩트나 *Build* 단계 로그의 `error:` 줄을 확인하세요.
 
 **3) iPhone에 설치 (Windows)**
-1. Apple 공식 **iTunes**(또는 Apple Devices 앱) 설치 — Sideloadly가 iPhone 드라이버로 사용
-2. **Sideloadly** 설치 (sideloadly.io) → iPhone을 USB로 연결 → `MindGate.ipa`를 끌어다 놓기
+1. PC에 Apple 공식 **iTunes**(또는 Apple Devices 앱) 설치 — Sideloadly가 iPhone 드라이버로 사용
+2. PC에 **Sideloadly** 설치 (sideloadly.io) → iPhone을 USB로 연결 → `MindGate.ipa`를 끌어다 놓기
 3. Apple ID 입력 → **Start** (로그인은 직접 하세요. 무료 계정이면 별도 개발용 Apple ID를 추천)
 4. iPhone: **설정 → 일반 → VPN 및 기기 관리**에서 내 Apple ID 개발자 앱 **신뢰**
 5. iPhone: **설정 → 개인정보 보호 및 보안 → 개발자 모드** 켜기 → 재시동
