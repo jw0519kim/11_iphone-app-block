@@ -1,8 +1,9 @@
 import Foundation
 
 /// Grants a temporary pass to an app after the user taps "Yes" (duration chosen by the user).
-/// While the pass is valid, "Check Pass" returns true, so the app opens directly — even after
-/// closing and reopening it. Once it expires the next open goes through MindGate again.
+/// While the pass is valid, "Check Pass" returns true, so the app opens directly — leave and
+/// reopen it as often as you like. The moment it expires, the next open goes through MindGate.
+/// There is no other grace period.
 /// The Shortcuts automation runs every time YouTube opens, so without a pass we'd loop:
 /// MindGate → YouTube → MindGate → ...
 /// UserDefaults is thread-safe, so App Intents (background) can call this directly.

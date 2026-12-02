@@ -4,12 +4,18 @@ import UserNotifications
 /// When the chosen open time runs out while the user is still inside YouTube/Instagram/the game,
 /// iOS gives no way for MindGate to bring itself to the front on its own (only Screen Time's
 /// FamilyControls can, which needs Apple approval + a paid account).
-/// So at expiry MindGate posts a notification; tapping it opens the journal (1 min / 50 chars again).
-/// Leaving the app and opening it again also goes through the gate, since the pass has expired.
+/// So at the exact expiry time MindGate posts a notification, then repeats it every minute until the
+/// user goes back through the journal (1 min / 50 chars again); tapping it opens the journal.
+/// Leaving the app and opening it again is blocked right away, since the pass has expired.
 enum PassExpiryNotifier {
     static let appKey = "mindgate.app"
 
-    private static func id(_ app: TargetApp) -> String { "pass-expiry.\(app.rawValue)" }
+    /// Reminders after the first one (one per minute). iOS allows 64 pending notifications in total.
+    private static let followUps = 15
+
+    private static func ids(_ app: TargetApp) -> [String] {
+        (0...followUps).map { "pass-expiry.\(app.rawValue).\($0)" }
+    }
 
     static func requestAuthorization() {
         UNUserNotificationCenter.current()
@@ -19,19 +25,23 @@ enum PassExpiryNotifier {
     static func schedule(_ app: TargetApp, at expiry: Date, minutes: Int) {
         let content = UNMutableNotificationContent()
         content.title = "Time's up for \(app.displayName)"
-        content.body = "Your \(formatMinutes(minutes)) are over. Tap to write in MindGate before you continue."
+        content.body = "Your \(formatMinutes(minutes)) are over. \(app.displayName) is blocked again — tap to write in MindGate."
         content.sound = .default
         content.userInfo = [appKey: app.rawValue]
 
-        let trigger = UNTimeIntervalNotificationTrigger(
-            timeInterval: max(1, expiry.timeIntervalSinceNow), repeats: false)
-        // Same identifier per app → a new pass replaces the old reminder
-        let request = UNNotificationRequest(identifier: id(app), content: content, trigger: trigger)
-        UNUserNotificationCenter.current().add(request)
+        cancel(app)   // a new pass replaces the old reminders
+        let center = UNUserNotificationCenter.current()
+        for (i, id) in ids(app).enumerated() {
+            let fire = expiry.addingTimeInterval(TimeInterval(i * 60))
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, fire.timeIntervalSinceNow), repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
     }
 
     static func cancel(_ app: TargetApp) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id(app)])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids(app))
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids(app))
     }
 }
 

@@ -30,12 +30,13 @@ YouTube·Instagram·게임 아이콘을 누르면 MindGate가 대신 열리고,
 4. **화면에 출구가 없음** — 기록 화면에는 뒤로가기/닫기/다른 탭이 없고, 공백으로 50자를 채우는 꼼수도 막혀 있습니다.
 
 `Yes`가 활성화되면 카드에 **Open for [시간] [분]** 선택이 나타나 앱을 열어둘 시간을 **1분 ~ 2시간 59분, 1분 단위**로 고릅니다
-(마지막으로 고른 값을 기억, 처음엔 10분). `Yes`를 누르면 그 시간만큼 **통과권**이 생깁니다.
+(**기본값 없음** — 매번 직접 골라야 `Yes`가 눌립니다). `Yes`를 누르면 **정확히 그 시간만큼** 통과권이 생기고, 그 외의 유예 시간은 없습니다.
 
 - **시간이 남아 있으면** 앱을 껐다 켜도, 다른 앱에 갔다 와도 MindGate 없이 바로 열립니다(`Check Pass` = 참).
   통과권이 없으면 "YouTube 열림 → 자동화 → MindGate → YouTube 열림 → …" 무한 루프가 생기기 때문에도 필요합니다.
 - **시간이 다 되면** 다음에 앱을 열 때 다시 MindGate(1분 / 50자)가 뜹니다.
-  **앱을 쓰는 도중에** 끝나면 *"Time's up for YouTube"* 알림이 오고, 누르면 바로 기록 화면이 열립니다.
+  **앱을 쓰는 도중에** 끝나면 그 시각에 바로 *"Time's up for YouTube"* 알림이 오고, MindGate를 거칠 때까지 **1분마다 다시** 옵니다(최대 15회). 누르면 바로 기록 화면이 열립니다.
+- MindGate 홈의 **Open now**에서 지금 열려 있는 앱과 **언제까지**인지 확인할 수 있습니다.
   > iOS는 일반 앱이 실행 중인 다른 앱 위로 스스로 튀어나오는 것을 허용하지 않습니다(스크린 타임 API만 가능, 7장 참고).
   > 그래서 사용 중 만료는 **알림**으로 알리고, 앱을 나갔다 다시 열면 자동화가 MindGate를 띄웁니다. 처음 실행할 때 **알림 허용**을 눌러 주세요.
 
@@ -49,7 +50,6 @@ MindGate: Check Pass ──참──▶ 아무것도 안 함 → YouTube 그대�
       │ 거짓
       ▼
 MindGate: Open Journal → 1분 타이머 + 50자 작성
-      │ (세션 중 YouTube/쇼츠 소리 차단)
       │ [No]는 언제나 가능 / 두 조건 충족 시 [Yes] 활성화
       ▼
  "정말 앱을 여실건가요?"
@@ -66,7 +66,7 @@ MindGate: Open Journal → 1분 타이머 + 50자 작성
 | `Sources/GateStore.swift` | 세션 상태, foreground 전용 타이머, 조건 판정, Yes/No 처리, 강제종료 복원 |
 | `Sources/GateView.swift` | 기록 화면 + 화면 안 Yes/No 카드 |
 | `Sources/GateIntents.swift` | 단축어에 노출되는 `Check Pass` / `Open Journal` |
-| `Sources/AudioGuard.swift` | 세션 중 YouTube·쇼츠·릴스 소리 차단 |
+| `Sources/AudioGuard.swift` | (선택, 기본 꺼짐) 기록 중 다른 앱 소리 정지 — 켜면 음악도 멈춤 |
 | `Sources/NotesExporter.swift` | 단축어를 통해 메모 앱 폴더에 저장 (제목: 날짜 시간 앱이름) |
 | `Sources/PassStore.swift` | 'Yes' 이후 고른 시간만큼 통과권 (루프 방지, 재실행해도 유지) |
 | `Sources/PassExpiryNotifier.swift` | 통과권 만료 알림 예약, 알림을 누르면 기록 화면 열기 |
@@ -163,20 +163,22 @@ iOS는 다른 앱이 메모 앱에 직접 쓰는 API를 주지 않으므로, 메
 > 모르면 비워두세요. 'Yes'를 누른 뒤 홈에서 게임 아이콘을 다시 누르면 고른 시간 동안은 통과됩니다.
 > 게임이 여러 개면 2번 단계에서 여러 앱을 체크해도 됩니다.
 
-## 6. YouTube/쇼츠 소리 차단
+## 6. 소리 — 듣던 음악은 끊기지 않음 (기본)
 
-MindGate는 기록 세션 동안 다른 앱과 섞이지 않는 `.playback` 오디오 세션을 켭니다(`AudioGuard`).
-iOS는 이때 YouTube·Instagram의 오디오를 **중단(interruption)** 시키므로 쇼츠 자동재생, Premium 백그라운드 재생, PiP 재생이 멈춥니다.
-세션이 끝나면 "다른 앱에 재개 알림" 없이 해제하므로 YouTube가 저절로 다시 재생되지도 않습니다.
+MindGate는 기본적으로 **오디오를 전혀 건드리지 않습니다.** 블루투스 헤드폰으로 듣던 음악(Apple Music, Spotify 등)은
+MindGate가 떠 있는 동안에도 계속 나옵니다.
 
-**한계:** 자동화가 MindGate를 띄우기까지 약 0.3~1초 동안은 YouTube가 먼저 화면에 나오므로,
-쇼츠가 그 사이 소리를 잠깐 낼 수 있습니다. 이 짧은 순간은 iOS 구조상 막을 수 없습니다.
+- YouTube·Instagram은 MindGate가 앞으로 오면 **스스로 영상을 멈추므로**, 대부분 따로 막을 필요가 없습니다.
+- 예외: YouTube Premium **백그라운드 재생 / PiP**는 계속 재생됩니다.
 
-**실기기 확인 체크리스트**
-1. YouTube 쇼츠 탭을 연 상태에서 앱을 닫고, 아이콘을 다시 눌러 MindGate가 뜬 뒤 소리가 멈추는지
-2. MindGate 기록 중 홈으로 나갔다가 YouTube를 다시 눌렀을 때 소리가 다시 끊기는지
-3. (Premium이면) 백그라운드 재생 중 진입했을 때 멈추는지
-4. Instagram 릴스도 같은 방식으로 확인
+**선택 기능 — Pause other audio while writing** (MindGate 홈 → *Audio*, 기본 꺼짐)
+켜면 기록하는 동안 다른 앱과 섞이지 않는 `.playback` 오디오 세션을 켜서(`AudioGuard`) Premium 백그라운드 재생까지 멈춥니다.
+하지만 iOS에는 **특정 앱의 소리만 골라 끄는 API가 없어서**, 이 신호는 소리를 내는 **모든 앱**에 가므로 듣던 음악도 함께 멈추고 자동으로 다시 재생되지 않습니다.
+음악을 지키려면 꺼 두세요.
+
+**한계(iOS 구조상 못 막는 것):** 자동화가 MindGate를 띄우기까지 약 0.3~1초 동안은 YouTube가 먼저 열립니다.
+그 사이 YouTube가 **소리 있는 영상(예: 쇼츠)** 을 자동 재생하면, MindGate가 아니라 **YouTube 자신이** 음악을 멈춥니다.
+이건 YouTube 앱의 동작이라 MindGate가 막을 수 없습니다. 이 경우 음악 앱(또는 헤드폰 재생 버튼)으로 다시 재생하세요.
 
 ## 7. 남는 허점과 강화 방법
 
@@ -191,8 +193,7 @@ iOS는 이때 YouTube·Instagram의 오디오를 **중단(interruption)** 시키
 static let requiredSeconds = 60       // 최소 기록 시간
 static let requiredChars = 50         // 최소 글자 수(공백 제외)
 static let minPassMinutes = 1         // 'Yes' 시간 선택 최솟값
-static let maxPassMinutes = 179       // 최댓값 (2시간 59분)
-static let defaultPassMinutes = 10    // 처음 선택값
+static let maxPassMinutes = 179       // 최댓값 (2시간 59분), 기본값은 없음(매번 선택)
 ```
 
 ## 9. 노트북(PC) 버전 — Chrome / Edge 확장 프로그램

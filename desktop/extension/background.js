@@ -11,7 +11,7 @@
 
 import {
   RULES, TARGETS, DEFAULT_SETTINGS,
-  appForUrl, clampPass, urlPatterns, meaningfulCharCount, noteTitle, noteBody,
+  appForUrl, validPassMinutes, urlPatterns, meaningfulCharCount, noteTitle, noteBody,
 } from "./config.js";
 
 const GATE = chrome.runtime.getURL("gate.html");
@@ -80,7 +80,7 @@ async function syncRules() {
 
 async function grantPass(app, minutes) {
   const passes = await get("passes", {});
-  passes[app] = Date.now() + clampPass(minutes) * 60_000;
+  passes[app] = Date.now() + minutes * 60_000;
   await set({ passes });
   await syncRules();
 }
@@ -168,10 +168,12 @@ async function finish(decision, minutes) {
   if (!session) return { ok: false, reason: "no-session" };
 
   const text = (session.draft ?? "").trim();
+  const passMinutes = validPassMinutes(minutes);
   if (decision === "opened") {
     const ok = session.elapsed >= RULES.requiredSeconds &&
       meaningfulCharCount(text) >= RULES.requiredChars;
     if (!ok) return { ok: false, reason: "conditions" };
+    if (passMinutes === null) return { ok: false, reason: "duration" };
   }
 
   const entry = {
@@ -189,11 +191,7 @@ async function finish(decision, minutes) {
     journal.unshift(entry);
     await set({ journal });
   }
-  if (decision === "opened") {
-    const m = clampPass(minutes);
-    await set({ lastPassMinutes: m });
-    await grantPass(session.app, m); // rule removed before we reply
-  }
+  if (decision === "opened") await grantPass(session.app, passMinutes); // rule removed before we reply
 
   let noteError = null;
   if (text) {

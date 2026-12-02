@@ -3,7 +3,7 @@
 // - Draft and elapsed time live in chrome.storage.local, so closing the tab, closing the
 //   browser or opening YouTube again just resumes the same session.
 
-import { RULES, TARGETS, appForUrl, meaningfulCharCount, clampPass, formatMinutes } from "./config.js";
+import { RULES, TARGETS, appForUrl, meaningfulCharCount, validPassMinutes, formatMinutes } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const send = (msg) => chrome.runtime.sendMessage(msg);
@@ -30,26 +30,24 @@ function decodeURIComponentSafe(s) {
 }
 
 let session = null;
-let openMinutes = RULES.defaultPassMinutes;
 
-// "Open for [h] [min]" — 1 min … 2 h 59 min, 1-minute steps
+// "Open for [h] [min]" — 1 min … 2 h 59 min, 1-minute steps. Nothing is preselected:
+// the user must choose every time, and "Yes" stays disabled until a valid time is picked.
 function setupDuration() {
   const opt = (v, label) => Object.assign(document.createElement("option"), { value: v, textContent: label });
+  $("hours").append(opt("", "– h"));
+  $("minutes").append(opt("", "– min"));
   for (let h = 0; h <= Math.floor(RULES.maxPassMinutes / 60); h++) $("hours").append(opt(h, `${h} h`));
   for (let m = 0; m < 60; m++) $("minutes").append(opt(m, `${m} min`));
-  const onChange = () => {
-    openMinutes = clampPass(Number($("hours").value) * 60 + Number($("minutes").value));
-    syncDuration();
-    render();
-  };
-  $("hours").addEventListener("change", onChange);
-  $("minutes").addEventListener("change", onChange);
-  syncDuration();
+  $("hours").addEventListener("change", render);
+  $("minutes").addEventListener("change", render);
 }
 
-function syncDuration() {
-  $("hours").value = String(Math.floor(openMinutes / 60));
-  $("minutes").value = String(openMinutes % 60);
+/** Chosen minutes, or null while nothing (or 0 h 0 min) is picked. */
+function openMinutes() {
+  const h = $("hours").value, m = $("minutes").value;
+  if (h === "" && m === "") return null;
+  return validPassMinutes(Number(h || 0) * 60 + Number(m || 0));
 }
 
 async function persist() {
@@ -75,10 +73,13 @@ function render() {
   $("textBar").style.width = `${Math.min(1, chars / RULES.requiredChars) * 100}%`;
   $("textCond").classList.toggle("done", textOk);
 
-  $("yes").disabled = !canOpen;
-  $("yes").textContent = canOpen ? `Yes, for ${formatMinutes(openMinutes)}` : "Yes";
+  const minutes = openMinutes();
+  const canConfirm = canOpen && minutes !== null;
+  $("yes").disabled = !canConfirm;
+  $("yes").textContent = canConfirm ? `Yes, for ${formatMinutes(minutes)}` : "Yes";
   $("hint").hidden = canOpen;
   $("duration").hidden = !canOpen;
+  $("durationHint").hidden = !canOpen || minutes !== null;
   $("paused").hidden = timeOk || isForeground();
   document.title = canOpen ? "MindGate — ready" : `MindGate — ${TARGETS[session.app].name}`;
 }
@@ -99,8 +100,6 @@ async function start() {
     : { app, returnUrl, draft: "", elapsed: 0 };
   await persist();
 
-  const last = (await chrome.storage.local.get("lastPassMinutes")).lastPassMinutes;
-  if (last) openMinutes = clampPass(last);
   setupDuration();
 
   $("draft").value = session.draft;
@@ -158,14 +157,16 @@ async function decide(decision) {
   session.draft = $("draft").value;
   await persist();
   leaving = true;
-  const r = await send({ type: "finish", decision, minutes: openMinutes });
+  const r = await send({ type: "finish", decision, minutes: openMinutes() });
   if (!r?.ok) {
     leaving = false;
     $("no").disabled = false;
     render();
     showError(r?.reason === "conditions"
       ? "Not yet — 1 minute and 50 characters are both required."
-      : `Something went wrong (${r?.reason ?? "no reply"}).`);
+      : r?.reason === "duration"
+        ? "Choose how long to open it (1 min – 2 h 59 min)."
+        : `Something went wrong (${r?.reason ?? "no reply"}).`);
     return;
   }
   if (r.noteError) {

@@ -5,7 +5,7 @@ import UIKit
 /// - The timer only runs while the app is in the foreground → you can't wait out the minute on the home screen.
 ///   It lives here (not in the view) and counts real wall-clock time, so typing never pauses it.
 /// - Draft text and elapsed time are persisted, so leaving and tapping YouTube again resumes the session.
-/// - AudioGuard silences YouTube/Shorts while the session is active.
+/// - AudioGuard (opt-in, off by default) can pause other audio while the session is active.
 @MainActor
 final class GateStore: ObservableObject {
     static let shared = GateStore()
@@ -24,10 +24,9 @@ final class GateStore: ObservableObject {
         didSet { defaults.set(draft, forKey: K.draft) }
     }
 
-    /// How long the app stays open after "Yes" (1 min … 2 h 59 min). Remembers the last choice.
-    @Published var openMinutes: Int = Rules.defaultPassMinutes {
-        didSet { defaults.set(openMinutes, forKey: Settings.lastPassMinutesKey) }
-    }
+    /// How long the app stays open after "Yes" — chosen fresh every time, nothing preselected.
+    @Published private(set) var openHours: Int?
+    @Published private(set) var openMins: Int?
 
     private let defaults = UserDefaults.standard
 
@@ -42,25 +41,33 @@ final class GateStore: ObservableObject {
         static let elapsed = "session.elapsed"
     }
 
-    private init() {
-        let saved = defaults.integer(forKey: Settings.lastPassMinutesKey)
-        openMinutes = saved > 0 ? Rules.clampPass(saved) : Rules.defaultPassMinutes
-        restore()
-    }
+    private init() { restore() }
 
     // MARK: - Conditions
 
     var charCount: Int { meaningfulCharCount(draft) }
     var timeSatisfied: Bool { elapsed >= Rules.requiredSeconds }
     var textSatisfied: Bool { charCount >= Rules.requiredChars }
-    /// "Yes" is enabled only when this is true. "No" is always enabled.
+    /// 1 min / 50 chars met → the time picker appears.
     var canOpen: Bool { timeSatisfied && textSatisfied }
+    /// The chosen open time, or nil while nothing (or 0 h 0 min) has been picked.
+    var openMinutes: Int? {
+        guard openHours != nil || openMins != nil else { return nil }
+        let total = (openHours ?? 0) * 60 + (openMins ?? 0)
+        return (Rules.minPassMinutes...Rules.maxPassMinutes).contains(total) ? total : nil
+    }
+    /// "Yes" is enabled only when this is true. "No" is always enabled.
+    var canConfirm: Bool { canOpen && openMinutes != nil }
+
+    func setOpenHours(_ h: Int) { openHours = h }
+    func setOpenMins(_ m: Int) { openMins = m }
     var remainingSeconds: Int { max(0, Rules.requiredSeconds - elapsed) }
 
     // MARK: - Session flow
 
     /// Entered from the Shortcuts automation (OpenGateIntent) or URL (mindgate://gate?app=youtube)
     func begin(_ app: TargetApp) {
+        PassExpiryNotifier.cancel(app)   // we're at the gate now; stop the "time's up" reminders
         if target == nil { elapsed = 0 }   // resume an unfinished session if there is one
         target = app
         phase = .writing
@@ -72,7 +79,7 @@ final class GateStore: ObservableObject {
     /// The clock only runs in between, so waiting on the Home Screen doesn't count.
     func setForeground(_ active: Bool) {
         if active, phase == .writing {
-            AudioGuard.silenceOthers()   // silence anything that started playing again
+            AudioGuard.silenceOthers()   // no-op unless "Pause other audio" is on
             guard ticker == nil else { return }
             lastTick = Date()
             let t = Timer(timeInterval: 0.25, repeats: true) { _ in
@@ -112,8 +119,7 @@ final class GateStore: ObservableObject {
     /// While the pass is valid the app opens directly (even after quitting and relaunching it);
     /// when it runs out, a notification brings the user back to the journal.
     func confirmOpen() {
-        guard canOpen, let app = target else { return }
-        let minutes = Rules.clampPass(openMinutes)
+        guard canConfirm, let app = target, let minutes = openMinutes else { return }
         let entry = finish(app, .opened)
         let expiry = PassStore.grant(app, minutes: minutes)
         PassExpiryNotifier.schedule(app, at: expiry, minutes: minutes)
@@ -166,11 +172,13 @@ final class GateStore: ObservableObject {
         stopClock()
         clearSession()
         phase = .idle
-        AudioGuard.release()   // released without notifyOthers → YouTube won't auto-resume
+        AudioGuard.release()   // only does something if AudioGuard was turned on
         return entry
     }
 
     private func clearSession() {
+        openHours = nil
+        openMins = nil
         target = nil
         elapsed = 0
         draft = ""

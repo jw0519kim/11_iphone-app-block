@@ -1,6 +1,6 @@
 // Home screen — mirrors HomeView.swift: past entries, how often you didn't open, settings.
 
-import { TARGETS, DEFAULT_SETTINGS } from "./config.js";
+import { TARGETS, DEFAULT_SETTINGS, formatMinutes } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,7 +31,8 @@ async function load() {
       .map(([app, until]) => {
         const li = document.createElement("li");
         const min = Math.ceil((until - Date.now()) / 60_000);
-        li.textContent = `${TARGETS[app]?.name ?? app} pass: ${min} min left`;
+        const at = new Date(until).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+        li.textContent = `${TARGETS[app]?.name ?? app}: open until ${at} (${formatMinutes(min)} left)`;
         return li;
       })
   );

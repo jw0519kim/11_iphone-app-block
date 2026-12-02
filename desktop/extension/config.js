@@ -3,16 +3,15 @@
 export const RULES = {
   requiredSeconds: 60, // minimum 1 minute on the journal screen (focused tab only)
   requiredChars: 50,   // minimum 50 characters, whitespace excluded
-  // After "Yes" the user picks how long the site stays open (1 min … 2 h 59 min).
+  // After "Yes" the site stays open for exactly the time the user picks — there is no default.
   minPassMinutes: 1,
-  maxPassMinutes: 179,
-  defaultPassMinutes: 10,
+  maxPassMinutes: 179, // 2 h 59 min
 };
 
-export function clampPass(minutes) {
-  const m = Math.round(Number(minutes));
-  if (!Number.isFinite(m)) return RULES.defaultPassMinutes;
-  return Math.min(Math.max(m, RULES.minPassMinutes), RULES.maxPassMinutes);
+/** A valid open time in whole minutes, or null (never falls back to a default). */
+export function validPassMinutes(minutes) {
+  const m = Number(minutes);
+  return Number.isInteger(m) && m >= RULES.minPassMinutes && m <= RULES.maxPassMinutes ? m : null;
 }
 
 /** 75 → "1 h 15 min", 5 → "5 min", 120 → "2 h" (same as iPhone formatMinutes). */

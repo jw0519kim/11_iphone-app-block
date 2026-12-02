@@ -44,9 +44,7 @@ struct GateView: View {
                 label: "\(store.charCount) / \(Rules.requiredChars) characters (excluding spaces)",
                 progress: Double(store.charCount) / Double(Rules.requiredChars))
 
-            DecisionCard(yesEnabled: store.canOpen,
-                         minutes: $store.openMinutes,
-                         onYes: { editorFocused = false; store.confirmOpen() },
+            DecisionCard(onYes: { editorFocused = false; store.confirmOpen() },
                          onNo:  { editorFocused = false; store.decline() })
         }
         .padding()
@@ -66,10 +64,10 @@ struct GateView: View {
     }
 }
 
-/// "Do you really want to open the app?" card, always visible on the journal screen
+/// "Do you really want to open the app?" card, always visible on the journal screen.
+/// After 1 min + 50 chars the user must pick an open time (nothing preselected); only then is "Yes" enabled.
 private struct DecisionCard: View {
-    let yesEnabled: Bool
-    @Binding var minutes: Int
+    @EnvironmentObject private var store: GateStore
     let onYes: () -> Void
     let onNo: () -> Void
 
@@ -77,11 +75,15 @@ private struct DecisionCard: View {
         VStack(spacing: 10) {
             Text("Do you really want to open the app?")
                 .font(.headline)
-            if !yesEnabled {
+            if !store.canOpen {
                 Text("\"Yes\" unlocks after 1 minute and 50 characters")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                DurationPicker(minutes: $minutes)
+                DurationPicker()
+                if store.openMinutes == nil {
+                    Text("Choose how long to open it (1 min – 2 h 59 min)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             HStack(spacing: 12) {
                 Button(action: onNo) {
@@ -90,46 +92,54 @@ private struct DecisionCard: View {
                 .buttonStyle(.bordered)
 
                 Button(action: onYes) {
-                    Text(yesEnabled ? "Yes, for \(formatMinutes(minutes))" : "Yes").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(store.canConfirm ? "Yes, for \(formatMinutes(store.openMinutes ?? 0))" : "Yes")
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(!yesEnabled)
+                .disabled(!store.canConfirm)
             }
         }
         .padding()
         .background(RoundedRectangle(cornerRadius: 14).strokeBorder(.quaternary))
-        .animation(.default, value: yesEnabled)
+        .animation(.default, value: store.canConfirm)
     }
 }
 
-/// "Open for [h] [min]" — 1 min … 2 h 59 min, in 1-minute steps
+/// "Open for [h] [min]" — 1 min … 2 h 59 min, 1-minute steps. Each menu item writes straight to GateStore.
 private struct DurationPicker: View {
-    @Binding var minutes: Int
-
-    private var hours: Binding<Int> {
-        Binding(get: { minutes / 60 },
-                set: { minutes = Rules.clampPass($0 * 60 + minutes % 60) })
-    }
-    private var mins: Binding<Int> {
-        Binding(get: { minutes % 60 },
-                set: { minutes = Rules.clampPass((minutes / 60) * 60 + $0) })
-    }
+    @EnvironmentObject private var store: GateStore
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text("Open for").font(.subheadline)
-            Picker("Hours", selection: hours) {
-                ForEach(0...(Rules.maxPassMinutes / 60), id: \.self) { Text("\($0) h").tag($0) }
-            }
-            Picker("Minutes", selection: mins) {
-                ForEach(0..<60, id: \.self) { m in
-                    Text("\(m) min").tag(m)
-                        .disabled(minutes / 60 == 0 && m == 0)   // total must be ≥ 1 min
+            Menu {
+                ForEach(0...(Rules.maxPassMinutes / 60), id: \.self) { h in
+                    Button("\(h) h") { store.setOpenHours(h) }
                 }
+            } label: {
+                MenuLabel(text: store.openHours.map { "\($0) h" } ?? "– h")
+            }
+            Menu {
+                ForEach(0..<60, id: \.self) { m in
+                    Button("\(m) min") { store.setOpenMins(m) }
+                }
+            } label: {
+                MenuLabel(text: store.openMins.map { "\($0) min" } ?? "– min")
             }
         }
-        .pickerStyle(.menu)
-        .font(.subheadline.monospacedDigit())
+    }
+}
+
+private struct MenuLabel: View {
+    let text: String
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text).monospacedDigit()
+            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Capsule().fill(Color(.secondarySystemBackground)))
     }
 }
 

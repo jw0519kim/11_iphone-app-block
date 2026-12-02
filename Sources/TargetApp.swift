@@ -43,10 +43,10 @@ enum TargetApp: String, AppEnum, CaseIterable, Codable, Identifiable {
 enum Rules {
     static let requiredSeconds = 60      // minimum 1 minute
     static let requiredChars = 50        // minimum 50 characters (excluding whitespace)
-    // After "Yes", the user picks how long the app stays open (no interception during that time).
+    // After "Yes", the app stays open for exactly the time the user picks — there is no default.
+    // Until then it can be left and reopened freely; once it's over, the next open is blocked.
     static let minPassMinutes = 1        // 1 min
     static let maxPassMinutes = 179      // 2 h 59 min
-    static let defaultPassMinutes = 10
 
     static func clampPass(_ minutes: Int) -> Int {
         min(max(minutes, minPassMinutes), maxPassMinutes)
@@ -66,7 +66,7 @@ func formatMinutes(_ minutes: Int) -> String {
 enum Settings {
     static let gameSchemeKey = "settings.gameScheme"
     static let shortcutNameKey = "settings.shortcutName"
-    static let lastPassMinutesKey = "settings.lastPassMinutes"
+    static let pauseOtherAudioKey = "settings.pauseOtherAudio"   // off by default (keeps your music playing)
 }
 
 /// Character count excluding spaces/newlines (prevents padding with spaces)
