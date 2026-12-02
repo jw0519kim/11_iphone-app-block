@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "MindGate for Desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Before YouTube/Instagram opens, write down how you feel for 1 minute and 50 characters.",
   "minimum_chrome_version": "116",
+  "incognito": "split",
   "permissions": [
     "declarativeNetRequestWithHostAccess",
     "webNavigation",

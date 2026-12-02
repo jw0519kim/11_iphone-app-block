@@ -89,6 +89,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   const settings = await get("settings", null);
   if (!settings) await set({ settings: DEFAULT_SETTINGS });
   await syncRules();
+  // Incognito is only gated once "Allow in Incognito" is on — home shows how to turn it on.
+  if (!(await chrome.extension.isAllowedIncognitoAccess())) chrome.tabs.create({ url: HOME });
 });
 chrome.runtime.onStartup.addListener(async () => {
   await syncRules();

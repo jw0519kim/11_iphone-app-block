@@ -51,9 +51,28 @@ iPhone 버전(`../Sources`)과 같은 규칙을 **Chrome / Edge 확장 프로그
 4. 퍼즐 아이콘 → **MindGate for Desktop** 고정(📌) — 클릭하면 홈 화면
 5. **설정 → 다운로드 → "다운로드 전에 각 파일의 저장 위치 확인"을 끄기**
    (켜져 있으면 Yes/No 때마다 저장 창이 뜹니다)
-6. `youtube.com` 접속 → 기록 화면이 뜨면 성공
+6. MindGate 카드의 **세부정보** → **시크릿 모드에서 허용**(Edge: **InPrivate에서 허용**) 켜기
+   — 켜지 않으면 시크릿 창에서는 막히지 않습니다. 꺼져 있으면 홈 화면 맨 위에 경고가 뜹니다.
+7. `youtube.com` 접속 → 기록 화면이 뜨면 성공 (시크릿 창 `Ctrl+Shift+N`에서도 한 번 확인)
 
-> 코드를 고친 뒤에는 `chrome://extensions`에서 MindGate 카드의 ↻(새로고침)을 누르세요.
+## 3-0. 업데이트 (코드가 바뀐 뒤 노트북에 반영하기)
+
+확장은 이 폴더의 파일을 **그대로** 읽어 실행하므로, 파일만 최신으로 만들고 브라우저에서 새로고침하면 됩니다.
+다시 설치할 필요는 없고 **기록·통과권·설정도 그대로 남습니다.**
+
+1. 최신 코드 받기 — 이 노트북에서 직접 고쳤다면 건너뛰고, GitHub 등에서 받는다면:
+   ```powershell
+   cd "C:\jaewon_kim\02_projects\11_iphone app block"
+   git pull
+   ```
+2. `chrome://extensions` (Edge: `edge://extensions`) → MindGate 카드의 **↻(새로고침)** 클릭
+3. 카드의 버전이 올라갔는지 확인 (예: 1.0.0 → **1.1.0**)
+4. 이미 열려 있던 YouTube 탭·기록 화면 탭은 **한 번 닫았다가 다시 열기** (예전 코드로 떠 있으므로)
+5. Chrome과 Edge 둘 다 설치했다면 **각 브라우저에서 따로** 2~4를 반복
+
+> 새로고침 후 오류가 나면 카드의 **오류** 버튼이나 **서비스 워커** 링크로 내용을 확인하세요.
+> 1.1.0으로 올리면 "시크릿 모드에서 허용"이 꺼져 있을 때 홈 화면이 자동으로 열려 켜는 방법을 안내합니다.
+
 > 확장은 이 폴더에서 직접 실행되므로 **프로젝트 폴더를 옮기거나 지우지 마세요.**
 > 브라우저 시작 시 "개발자 모드 확장 프로그램 사용 중지" 알림이 뜨면 **닫기만** 하세요.
 
@@ -95,8 +114,10 @@ export const RULES = {
 
 ## 6. 남는 허점과 강화 방법
 
-- **시크릿 창 / InPrivate**: 확장은 기본적으로 시크릿 창에서 꺼져 있습니다.
-  관리자 PowerShell에서 `harden.ps1`을 실행하면 Chrome·Edge의 시크릿·게스트 모드 자체를 끕니다(`-Undo`로 복구).
+- **시크릿 창 / InPrivate**: 1.1.0부터 시크릿 창에서도 동작하지만(`"incognito": "split"`),
+  브라우저 정책상 **"시크릿 모드에서 허용"은 사용자가 직접 켜야** 하고 언제든 다시 끌 수 있습니다.
+  더 확실하게 하려면 관리자 PowerShell에서 `harden.ps1`을 실행해 Chrome·Edge의 시크릿·게스트 모드 자체를 끄세요(`-Undo`로 복구).
+  적용 여부는 `chrome://policy`(Edge: `edge://policy`)에서 `IncognitoModeAvailability = 1`로 확인합니다.
   ```powershell
   cd "C:\jaewon_kim\02_projects\11_iphone app block\desktop"
   powershell -ExecutionPolicy Bypass -File .\harden.ps1

@@ -14,6 +14,9 @@ async function load() {
     return;
   }
 
+  // Incognito tabs are only gated when the user has allowed the extension there.
+  $("incognitoWarn").hidden = await chrome.extension.isAllowedIncognitoAccess();
+
   if (data.flash) {
     $("flash").textContent = data.flash;
     $("flash").hidden = false;
@@ -88,3 +91,7 @@ $("saveNoteFiles").addEventListener("change", saveSettings);
 $("notesFolder").addEventListener("change", saveSettings);
 
 load();
+
+$("openDetails").addEventListener("click", () =>
+  chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` })
+);
