@@ -68,6 +68,7 @@ final class GateStore: ObservableObject {
     /// Entered from the Shortcuts automation (OpenGateIntent) or URL (mindgate://gate?app=youtube)
     func begin(_ app: TargetApp) {
         PassExpiryNotifier.cancel(app)   // we're at the gate now; stop the "time's up" reminders
+        if !PassStore.isValid(app) { PassStore.revoke(app) }   // so a late alarm doesn't reopen the journal
         if target == nil { elapsed = 0 }   // resume an unfinished session if there is one
         target = app
         phase = .writing
